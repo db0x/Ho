@@ -296,6 +296,10 @@ Flotten. Es ist immer höchstens eines offen.
 - **Zusammenbruch:** Ein Wurmloch lebt 16–28 Runden; in den letzten drei flackert
   es rot. Flotten auf dem Weg dorthin bleiben stehen; wer drüben ist, ist
   abgeschnitten – es sei denn, ein Kolonieschiff besiedelt dort einen neuen Planeten.
+- **Abgeschnitten:** Eine Flotte außer Reichweite all deiner Planeten lebt von
+  ihren Vorräten: Ihre Reichweite zählt dann ab ihrem Standort (auf der flachen Karte der bernsteinfarbene
+  Umriss). Sie darf jeden Planeten darin ansteuern – um ihn zu besiedeln, zu
+  erobern oder dort zu warten – oder den langen Weg nach Hause nehmen.
 
 Wurmlöcher lassen sich in der Lobby abschalten. Die neugierigen KI-Charaktere –
 Siedler, Plünderer und Aasgeier – nutzen sie: Erst schaut ein Späher nach, dann

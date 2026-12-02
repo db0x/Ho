@@ -10,7 +10,8 @@ import { addPlayer } from '../server/game/players.js';
 import { resolveTurn } from '../server/game/turn.js';
 import { runBot } from '../server/ai/bot.js';
 import { openWormhole, devWormholes, findMouth } from '../server/wormholes.js';
-import { WORMHOLE, holeZone, dist } from '../shared/rules.js';
+import { WORMHOLE, holeZone, dist, travelDistance } from '../shared/rules.js';
+import { fleetStats } from '../server/game/fleets.js';
 
 let errors = 0;
 const check = (ok, text) => { if (!ok) { console.log('  FAIL ' + text); errors++; } };
@@ -130,6 +131,48 @@ for (const shape of ['scatter', 'spiral']) {
     check(game.log.at(-1).entries.some(e => e.key === 'log.holeLost'), 'and was told why');
   }
   check(findMouth(game, hole.mouths[0].id) === null, 'its mouths are gone');
+}
+
+// ------------------------------------- Cut off on the far side: own range
+// A fleet left behind when the wormhole collapses is not stuck with the long
+// way home: its range then counts from where it is - worlds close enough to
+// it are in reach, to settle or to take. Fleets in supply keep the old rule.
+{
+  const game = createGame('Stranded');
+  game.settings.seed = 'wormhole-stranded';
+  game.settings.wormholes = false;
+  const me = addPlayer(game, { name: 'Tester' });
+  addPlayer(game, { isBot: true });
+  startGame(game);
+  const home = game.galaxy.planets[me.homeworld];
+  const scouts = game.fleets.find(f => f.owner === me.id && f.ships.every(s => s.type === 'scout'));
+  devWormholes(game, me, 'open', home);
+  const [near, far] = game.wormholes[0].mouths;
+  setOrders(game, me, { move: { fleetId: scouts.id, hole: near.id } });
+  for (let t = 0; t < 10 && scouts.hole; t++) { me.ready = true; resolveTurn(game); }
+  check(dist(scouts, far) < 1, 'the fleet came out on the far side');
+  devWormholes(game, me, 'close');
+  check(scouts.stranded === true, 'the collapse leaves the fleet stranded');
+  check(buildView(game, me).fleets.find(f => f.id === scouts.id)?.stranded === true, 'the view tells the client');
+  const range = fleetStats(scouts).range, zone = holeZone(game.galaxy);
+  const byDist = game.galaxy.planets.map(p => ({ p, d: travelDistance(scouts, p, zone) })).sort((a, b) => a.d - b.d);
+  const close = byDist.find(x => x.d <= range - 1)?.p;
+  const beyond = byDist.find(x => x.d > range + 1 && !canReach(game, { ...scouts, x: home.x, y: home.y, z: home.z }, x.p).ok)?.p;
+  check(close, `a world within ${range} ly of the stranded fleet`);
+  if (close) {
+    check(canReach(game, scouts, close).ok, `cut off, the fleet may head for ${close.name} within its own range`);
+    check(!setOrders(game, me, { move: { fleetId: scouts.id, planetId: close.id } }), 'and the course is accepted');
+    for (let t = 0; t < 10 && scouts.at !== close.id; t++) { me.ready = true; resolveTurn(game); }
+    check(scouts.at === close.id, `the fleet arrived at ${close.name}`);
+  }
+  if (beyond) check(!canReach(game, scouts, beyond).ok, `but not ${beyond.name}, out of its own range as well`);
+  check(canReach(game, scouts, home).ok, 'the long way home stays open');
+  // Back in supply the old rule holds: a fleet at home reaches no further.
+  const stay = game.fleets.find(f => f.owner === me.id && f !== scouts && f.at === home.id && fleetStats(f).speed > 0);
+  const outside = stay && game.galaxy.planets.find(p => travelDistance(home, p, zone) < fleetStats(stay).range * 2
+    && !game.galaxy.planets.some(b => b.owner === me.id && b.pop > 0.5 && travelDistance(b, p, zone) <= fleetStats(stay).range));
+  if (outside) check(!canReach(game, stay, outside).ok, 'a fleet in supply gains no range from where it stands');
+  console.log(`Stranded: range ${range} ly, ${close ? close.name + ' in reach' : 'nothing near'}${beyond ? ', ' + beyond.name + ' not' : ''}.`);
 }
 
 // ------------------------------------------------ Long game with bots

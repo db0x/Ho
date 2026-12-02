@@ -2,7 +2,9 @@
 // collapse again after a while (rules in shared/rules.js, WORMHOLE). The
 // server keeps the pairs; an empire only learns where a mouth leads by
 // sending a fleet through it.
-import { WORMHOLE, holeZone, dist } from '../shared/rules.js';
+import { WORMHOLE, holeZone, dist, supplyNeed } from '../shared/rules.js';
+import { fleetStats } from './game/fleets.js';
+import { supplyBases } from './game/movement.js';
 import { makeRng } from './galaxy.js';
 import { fogOn, worldSensor, fleetSensor, covered } from './game/sensors.js';
 
@@ -118,6 +120,13 @@ export function openWormhole(game, { near = null } = {}) {
  * from WORMHOLE.firstTurn on a new one may open.
  */
 export function wormholeTurn(game, entries) {
+  // Back within reach of its own worlds, a stranded fleet is supplied again.
+  const zone = holeZone(game.galaxy);
+  for (const f of game.fleets) {
+    if (f.stranded && Math.round(supplyNeed(supplyBases(game, f.owner), f, f, zone, portalsFor(game, f.owner))) <= fleetStats(f).range) {
+      delete f.stranded;
+    }
+  }
   for (const hole of [...game.wormholes]) if (game.turn >= hole.closes) collapse(game, hole, entries);
   if (game.settings.wormholes === false || game.turn < WORMHOLE.firstTurn) return;
   if (game.wormholes.length >= WORMHOLE.max) return;
@@ -126,10 +135,19 @@ export function wormholeTurn(game, entries) {
 
 /**
  * The wormhole is gone. Fleets on their way to a mouth stop where they are;
- * whoever is on the far side now has to manage without the way home.
+ * whoever is on the far side now has to manage without the way home: it is
+ * stranded, and its range counts from where it is (shared/rules.js cutOff)
+ * until it is back within reach of its own worlds.
  */
 export function collapse(game, hole, entries) {
+  const zone = holeZone(game.galaxy);
+  const need = (f) => Math.round(supplyNeed(supplyBases(game, f.owner), f, f, zone, portalsFor(game, f.owner)));
+  const before = new Map(game.fleets.filter(f => f.ships.length).map(f => [f, need(f)]));
   game.wormholes = game.wormholes.filter(h => h !== hole);
+  for (const [f, was] of before) {
+    const range = fleetStats(f).range;
+    if (was <= range && need(f) > range) f.stranded = true;
+  }
   const ids = hole.mouths.map(m => m.id);
   for (const f of game.fleets) {
     if (!ids.includes(f.hole)) continue;

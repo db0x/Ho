@@ -11,7 +11,7 @@ import { ownerColor } from '../owners.js';
 import { drawPlanet, planetRadius, planetThumb, planetLabels, label, orbitScale } from './planets.js';
 import { drawShip, drawTrail, drawFleetShips, fleetScale, drawPlanetStation, drawPlanetWreck, WRECK_COLOR } from './ships.js';
 import { drawFleetSolid } from './shipsprites.js';
-import { dist, holeZone, route, routeLength, travelDistance, supplyDistance, WORMHOLE, meteorMeet, oreOf } from '../../shared/rules.js';
+import { dist, holeZone, route, routeLength, travelDistance, supplyDistance, cutOff, WORMHOLE, meteorMeet, oreOf } from '../../shared/rules.js';
 import { drawMeteor, drawMeteorCourse, meteorRadius, meteorLines, METEOR_MIN_PX, METEOR_COLOR } from './meteors.js';
 import { suppliesMe } from '../allies.js';
 import { t } from '../i18n.js';
@@ -669,7 +669,8 @@ export class SpaceView {
    * each world reachable for the selected own fleet gets a halo, the rest
    * recede. Same rule as the server (supplyNeed in shared/rules.js): distance
    * from the nearest supply base along the flyable path, a known wormhole
-   * carrying the supply to its far side.
+   * carrying the supply to its far side - or, for a fleet cut off from all
+   * of them, from where it is.
    * Per planet: {need, ok, via, base} - via is the portal used, if any.
    * Cached per view, fleet and range; null without a selected own fleet.
    */
@@ -698,6 +699,8 @@ export class SpaceView {
       const home = nearest(a);
       if (home.base && home.d + travelDistance(b, f, zone) < direct) portals.push({ a, b, home });
     }
+    // Cut off from all of them: its range counts from where it is (reachNeed).
+    const alone = cutOff(bases, f, range, zone, portalsOf(v));
     const map = new Map();
     for (const p of v.planets) {
       const h = nearest(p);
@@ -705,6 +708,10 @@ export class SpaceView {
       for (const w of portals) {
         const n = w.home.d + travelDistance(w.b, p, zone);
         if (n < r.need) r = { need: n, base: w.home.base, via: w };
+      }
+      if (alone) {
+        const n = travelDistance(f, p, zone);
+        if (n < r.need) r = { need: n, base: f, via: null };
       }
       if (!r.base) continue;
       r.need = Math.round(r.need);

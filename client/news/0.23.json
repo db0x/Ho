@@ -5,7 +5,8 @@
     "📻 Zieht ein Meteorit in Reichweite deiner Transporter vorbei, meldet ihn deine Crew einmal über Funk.",
     "⚖️ Gerecht verteilt: Jeder neue Meteorit zieht an der Kolonie vorbei, die bisher am wenigsten abbekommen hat – egal ob mitten im Gedränge oder ganz am Rand.",
     "🏠 Das Erz zählt erst als Metall, wenn der Transporter einen eigenen Planeten erreicht. Wird er unterwegs abgeschossen, ist es verloren – ein beladener Transporter ist eine Eskorte wert. Die KI-Kolonien fangen mit.",
-    "🛠️ Der Transporter hat ein neues Gesicht: ein schwerer Frachter mit breitem Laderaum, Lukendeckeln und einem Fangmaul am Bug."
+    "🛠️ Der Transporter hat ein neues Gesicht: ein schwerer Frachter mit breitem Laderaum, Lukendeckeln und einem Fangmaul am Bug.",
+    "🌀 Hinter einem eingestürzten Wurmloch gestrandet? Eine Flotte außer Reichweite all deiner Planeten zählt ihre Reichweite jetzt ab ihrem Standort – sie kann nahe Planeten ansteuern und erobern, statt nur den langen Weg heim zu nehmen."
   ],
   "en": [
     "☄️ New: meteors. From turn 5 on, chunks of rock full of ore fly straight across the galaxy – from one edge of the map to the other; one that heads for the black hole falls in. The map shows their course ahead, the log tells when one comes into sight.",
@@ -13,7 +14,8 @@
     "📻 When a meteor passes within reach of your transporters, your crew announces it over the radio – once.",
     "⚖️ Fair shares: each new meteor passes the colony that has had the fewest so far – whether in the thick of it or out at the rim.",
     "🏠 The ore counts as metal only once the transporter reaches a planet of yours. Shot down on the way, it is lost – a loaded transporter is worth an escort. The AI colonies catch them too.",
-    "🛠️ The transporter has a new look: a heavy freighter with a broad hold, hatch covers and a catching maw at the bow."
+    "🛠️ The transporter has a new look: a heavy freighter with a broad hold, hatch covers and a catching maw at the bow.",
+    "🌀 Stranded behind a collapsed wormhole? A fleet out of reach of all your planets now counts its range from where it is – it can head for nearby planets and take them instead of only taking the long way home."
   ],
   "uk": [
     "☄️ Нове: метеорити. З 5-го ходу брили, повні руди, летять галактикою по прямій – від одного краю мапи до іншого; той, що прямує до чорної діри, падає в неї. Мапа показує їхній курс уперед, журнал повідомляє, коли метеорит з’являється в полі зору.",
@@ -21,6 +23,7 @@
     "📻 Коли метеорит пролітає в межах досяжності ваших транспортників, ваш екіпаж один раз повідомляє про нього по радіо.",
     "⚖️ Справедливо: кожен новий метеорит пролітає повз колонію, якій досі дісталося найменше, – чи то в гущі подій, чи на самому краю.",
     "🏠 Руда рахується як метал лише тоді, коли транспортник дістанеться вашої планети. Якщо його збито дорогою, руду втрачено – навантажений транспортник вартий супроводу. ШІ-колонії теж ловлять метеорити.",
-    "🛠️ Транспортник має новий вигляд: важкий вантажник із широким трюмом, люками й ловильною пащею на носі."
+    "🛠️ Транспортник має новий вигляд: важкий вантажник із широким трюмом, люками й ловильною пащею на носі.",
+    "🌀 Застрягли за червоточиною, що завалилася? Флот поза досяжністю всіх ваших планет тепер рахує дальність від свого місця – він може летіти до найближчих планет і захоплювати їх, а не лише довгою дорогою додому."
   ]
 }

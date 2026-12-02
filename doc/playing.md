@@ -284,6 +284,10 @@ within scanner range of your planets and fleets.
 - **Collapse:** a wormhole lives 16–28 turns; in its last three it flickers red.
   Fleets heading for it stop; whoever is on the far side is cut off – unless a
   colony ship founds a new planet there.
+- **Cut off:** a fleet out of reach of all your planets lives on what it carries:
+  its range then counts from where it is (on the flat map the amber outline). It may head for any
+  planet within that – to settle it, take it or wait there – or take the long
+  way home.
 
 Wormholes can be switched off in the lobby. The curious AI personalities –
 settler, raider and vulture – use them: a scout looks first, then colony ships

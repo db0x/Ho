@@ -252,6 +252,7 @@ export function buildView(game, player) {
         x: Math.round(f.x), y: Math.round(f.y), z: Math.round(f.z || 0), dest: f.dest, hole: f.hole,
         ...chaseView(game, f),
         ...(arrivesNow(game, f) ? { arriving: true } : {}),
+        ...(f.stranded ? { stranded: true } : {}),
         mine: true,
         ships: f.ships.map(s => ({ id: s.id, type: s.type, hp: Math.round(s.hp), maxHp: s.maxHp, attack: s.attack, speed: s.speed, range: s.range, colonists: s.colonists, tech: s.tech,
           ...(s.cargo ? { cargo: s.cargo.length } : {}), ...(s.ore ? { ore: s.ore } : {}), ...(s.name ? { name: s.name } : {}),

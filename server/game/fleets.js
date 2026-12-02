@@ -93,6 +93,7 @@ export function splitFleet(game, player, o) {
   const ids = parts.map(ships => {
     const nf = newFleet(game, player.id, planet);
     nf.ships = ships;
+    if (fleet.stranded) nf.stranded = true;
     if (!planet) {
       nf.x = fleet.x; nf.y = fleet.y; nf.z = fleet.z;
       nf.dest = fleet.dest;
@@ -114,7 +115,10 @@ export function mergeFleets(game, player, o) {
   const own = game.fleets.filter(f => f.owner === player.id && f.at === planet.id && f.dest == null && !f.hole && !f.chase && !f.catch);
   if (own.length < 2) return;
   const target = own[0];
-  for (const f of own.slice(1)) { target.ships.push(...f.ships); f.ships = []; }
+  for (const f of own.slice(1)) {
+    target.ships.push(...f.ships); f.ships = [];
+    if (f.stranded) target.stranded = true;
+  }
   cleanupFleets(game);
 }
 

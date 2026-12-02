@@ -876,6 +876,29 @@ export function supplyNeed(bases, from, target, zone, portals = []) {
 }
 
 /**
+ * Is this fleet cut off? Stranded (server/wormholes.js collapse: it was on
+ * the far side of a wormhole when it collapsed) and still farther from every
+ * supply base than its range reaches. Then it lives on what it carries: its
+ * range counts from where it is. Only for the stranded - a fleet that flew
+ * out with a tanker and split it off gains nothing from this.
+ */
+export function cutOff(bases, fleet, range, zone, portals = []) {
+  if (!fleet?.stranded || !Number.isFinite(fleet.x) || !Number.isFinite(fleet.y)) return false;
+  return Math.round(supplyNeed(bases, fleet, fleet, zone, portals)) > range;
+}
+
+/**
+ * Range a fleet needs for a target: from the supply bases (supplyNeed) -
+ * or, for a fleet cut off, from where it is, whichever is shorter. Server
+ * (canReach) and UI ask the same function.
+ */
+export function reachNeed(bases, fleet, target, zone, portals, range) {
+  const need = supplyNeed(bases, fleet, target, zone, portals);
+  if (!cutOff(bases, fleet, range, zone, portals)) return need;
+  return Math.min(need, travelDistance(fleet, target, zone));
+}
+
+/**
  * Outline of the area reachable from a base with `range`: per direction the
  * largest distance that can still be flown. Without an exclusion zone that is
  * a circle; with one it gets a dent where the path leads around the outside -

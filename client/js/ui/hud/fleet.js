@@ -1,7 +1,7 @@
 // Fleets: the panel of a selected fleet with its ships, names and cargo,
 // the fleet rows other panels list - and whether a fleet can go somewhere.
 import {
-  travelDistance, holeZone, SHIP_DEFS, cargoOf, oreOf, SHIP_TYPES, ALIEN_TYPES, supplyNeed, onMouth
+  travelDistance, holeZone, SHIP_DEFS, cargoOf, oreOf, SHIP_TYPES, ALIEN_TYPES, reachNeed, cutOff, onMouth
 } from '../../../shared/rules.js';
 import { METEOR_COLOR } from '../../render/meteors.js';
 import { ownerOf, ownerColor } from '../../owners.js';
@@ -143,6 +143,7 @@ export const fleetMethods = {
             </div>`; }).join('')}
         </div>
       </div>
+      ${f.mine && !v.spectator && this.strandedNow(f) ? `<p class="hint-line" style="color:#ffbe6e">${t('fleet.stranded', { range: f.stats.range })}</p>` : ''}
       ${f.mine && !v.spectator ? `<p class="hint-line fa-hint">${t('fleet.orderHint')}</p>` : ''}
       ${f.mine && !v.spectator ? this.cargoSection(f, where) : ''}
       ${f.mine && !v.spectator ? this.oreSection(f, where) : ''}`;
@@ -410,12 +411,19 @@ export const fleetMethods = {
     // Standing on a mouth: the jump through it is always possible (shared/rules.js).
     if (onMouth(f, target)) return null;
     const bases = v.planets.filter(q => suppliesMe(v, q.owner) && q.pop > 0.5);
-    if (!bases.length) return t('err.outOfRange', { need: '∞', range: f.stats.range });
-    const need = Math.round(supplyNeed(bases, f, target, holeZone(v.galaxy), portalsOf(v)));
+    // Cut off from all of them, its range counts from where it is (reachNeed).
+    const need = Math.round(reachNeed(bases, f, target, holeZone(v.galaxy), portalsOf(v), f.stats.range));
     if (need > f.stats.range) {
-      return t('err.outOfRange', { need, range: f.stats.range });
+      return t('err.outOfRange', { need: Number.isFinite(need) ? need : '∞', range: f.stats.range });
     }
     return null;
+  },
+
+  /** Stranded behind a collapsed wormhole and out of supply: range counts from where it is. */
+  strandedNow(f) {
+    const v = this.view;
+    const bases = v.planets.filter(q => suppliesMe(v, q.owner) && q.pop > 0.5);
+    return cutOff(bases, f, f.stats?.range || 0, holeZone(v.galaxy), portalsOf(v));
   },
 
   /**

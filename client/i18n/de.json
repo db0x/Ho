@@ -522,6 +522,7 @@
   "fleet.title": "Flotte · {n} Schiffe",
   "fleet.atPlanet": "im Orbit von {planet}",
   "fleet.enRoute": "auf dem Weg",
+  "fleet.stranded": "Abgeschnitten: Das Wurmloch ist eingestürzt. Die Flotte lebt von ihren Vorräten – ihre Reichweite von {range} Lj zählt ab ihrem Standort, bis sie wieder in Reichweite deiner Planeten ist.",
   "fleet.destSuffix": "→ <b>{planet}</b> ({turns})",
   "fleet.speed": "Tempo",
   "fleet.range": "Reichweite",

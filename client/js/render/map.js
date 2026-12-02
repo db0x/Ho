@@ -6,7 +6,7 @@ import { drawFleetSolid } from './shipsprites.js';
 
 // The fleets as solids (shipsprites.js), seen this far from straight above.
 const SOLID_POSE = { tilt: 0.5 };
-import { dist, tempColor, rgb, holeZone, route, routeLength, reachOutline, supplyDistance, travelDistance, WORMHOLE, meteorMeet, oreOf } from '../../shared/rules.js';
+import { dist, tempColor, rgb, holeZone, route, routeLength, reachOutline, supplyDistance, cutOff, travelDistance, WORMHOLE, meteorMeet, oreOf } from '../../shared/rules.js';
 import { drawMeteor, drawMeteorCourse, meteorRadius, meteorLines, METEOR_MIN_PX, METEOR_COLOR } from './meteors.js';
 import { suppliesMe } from '../allies.js';
 import { t } from '../i18n.js';
@@ -342,9 +342,8 @@ export class MapView {
       // Outline instead of a circle: at the black hole the fleet reaches less
       // far because it has to go around. A full circle would show worlds as
       // reachable that the server then rejects.
-      const home = v.planets
-        .filter(p => suppliesMe(v, p.owner) && p.pop > 0.5)
-        .map(p => ({ center: p, outline: this.reachArea(p, range) }));
+      const bases = v.planets.filter(p => suppliesMe(v, p.owner) && p.pop > 0.5);
+      const home = bases.map(p => ({ center: p, outline: this.reachArea(p, range) }));
       // All areas together form one surface: same tint everywhere, dashed
       // line only along its outer edge.
       this.drawUnion(ctx, home, 'rgba(70,125,210,0.06)', 'rgba(120,180,255,.3)');
@@ -352,6 +351,14 @@ export class MapView {
       // the way to its mouth.
       const far = farSide(v, selFleet).map(({ mouth, left }) => ({ center: mouth, outline: this.reachArea(mouth, left) }));
       this.drawUnion(ctx, far, 'rgba(176,112,255,0.05)', 'rgba(190,150,255,.3)');
+      // Cut off from all supply (shared/rules.js cutOff): the fleet's own
+      // range around where it is - in warm amber, it lives on what it carries.
+      const zone = holeZone(v.galaxy);
+      if (cutOff(bases, selFleet, range, zone, portalsOf(v))) {
+        const outline = this.reachArea({ id: `${selFleet.id}@${Math.round(selFleet.x)},${Math.round(selFleet.y)}`,
+          x: selFleet.x, y: selFleet.y, z: selFleet.z || 0 }, range);
+        this.drawUnion(ctx, [{ center: selFleet, outline }], 'rgba(255,170,80,0.08)', 'rgba(255,190,110,.75)');
+      }
     }
 
     this.drawMouths(ctx, v);

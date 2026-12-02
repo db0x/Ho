@@ -522,6 +522,7 @@
   "fleet.title": "Fleet · {n} ships",
   "fleet.atPlanet": "in orbit of {planet}",
   "fleet.enRoute": "under way",
+  "fleet.stranded": "Cut off: the wormhole has collapsed. The fleet lives on what it carries – its range of {range} ly counts from where it is until it is back within reach of your planets.",
   "fleet.destSuffix": "→ <b>{planet}</b> ({turns})",
   "fleet.speed": "Speed",
   "fleet.range": "Range",

@@ -11,7 +11,7 @@
 // Catching a meteor works the same way: a fleet with transporters heads for
 // the point where it meets the meteor, and where it comes close enough
 // during the turn, it stops and takes the ore aboard (meteors.js).
-import { supplyNeed, holeZone, advance, route, dist, isAlien, travelDistance, routeLength, onMouth, oreOf, meteorAt, METEOR } from '../../shared/rules.js';
+import { reachNeed, holeZone, advance, route, dist, isAlien, travelDistance, routeLength, onMouth, oreOf, meteorAt, METEOR } from '../../shared/rules.js';
 import { meteorById, seesMeteor, meteorIntercept, resolveCatches } from '../meteors.js';
 import { portalsFor, findMouth, transit } from '../wormholes.js';
 import { teamOf, hostile } from './diplomacy.js';
@@ -35,13 +35,14 @@ export function supplyBases(game, owner) {
 /**
  * Range a fleet needs for this target: the distance from the nearest own
  * supply base (inhabited own planet), measured along the path that can
- * actually be flown - supply can pass through the black hole as little as
+ * actually be flown - or, for a fleet cut off from all of them, from where
+ * it is (reachNeed) - supply can pass through the black hole as little as
  * the fleet itself. Known wormholes carry it to their far side. Computed in
  * shared/rules.js so the UI arrives at the same result.
  */
-function supplyNeedFor(game, fleet, target) {
-  return supplyNeed(supplyBases(game, fleet.owner), fleet, target, holeZone(game.galaxy),
-    portalsFor(game, fleet.owner));
+function supplyNeedFor(game, fleet, target, range) {
+  return reachNeed(supplyBases(game, fleet.owner), fleet, target, holeZone(game.galaxy),
+    portalsFor(game, fleet.owner), range);
 }
 
 /** May this fleet head for this target (a world or a wormhole mouth)? */
@@ -52,7 +53,7 @@ export function canReach(game, fleet, target) {
   if (onMouth(fleet, target)) return { ok: true };
   // Range is rounded in fleetStats, so compare against the rounded distance
   // as well - otherwise 170.3 > 170 rejects a target shown as "170 < 170".
-  const need = Math.round(supplyNeedFor(game, fleet, target));
+  const need = Math.round(supplyNeedFor(game, fleet, target, st.range));
   if (need > st.range) {
     return { ok: false, key: 'err.outOfRange', params: { need, range: st.range } };
   }
