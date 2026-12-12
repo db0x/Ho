@@ -208,6 +208,56 @@ export class Sfx {
 const RENDER_VARIANTS = 4;
 
 /**
+ * Red alert in the spirit of an old starship bridge: a hollow, tubular whoop
+ * that climbs from about 460 to 880 Hz in 0.7 s, nearly evenly, with a slight
+ * stepped warble - then a long breath of pause, every 1.8 s, three times.
+ * Built from harmonics: the second loudest, the first and third 6 dB below,
+ * the rest falling away steeply - that gives the hollow sound. Loudest a
+ * little past the middle, then fading, cut off at the top. Two soft echoes,
+ * as if it rang down the ship's corridors.
+ */
+const RED_ALERT_HARMONICS = [0.5, 1, 0.5, 0.13, 0.035, 0.022];
+function renderRedAlert(ctx) {
+  const sr = ctx.sampleRate;
+  const whoops = 3, period = 1.8, sweep = 0.7, release = 0.03;
+  const dur = period * (whoops - 1) + sweep + 0.5;
+  const n = Math.floor(sr * dur);
+  const dry = new Float32Array(n);
+  const norm = RED_ALERT_HARMONICS.reduce((s, h) => s + h, 0);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const k = Math.floor(t / period), u = t - k * period;
+    if (k >= whoops || u > sweep + release) { phase = 0; continue; }
+    const p = Math.min(1, u / sweep);
+    // 460 -> 880 Hz, evenly at first, levelling off at the top, warbling in small steps
+    const f = (460 + 420 * (1 - Math.pow(1 - p, 1.2))) * (1 + 0.008 * Math.sin(2 * Math.PI * 9 * u));
+    phase = (phase + f / sr) % 1;
+    let osc = 0;
+    for (let h = 0; h < RED_ALERT_HARMONICS.length; h++) osc += RED_ALERT_HARMONICS[h] * Math.sin(2 * Math.PI * (h + 1) * phase);
+    // Swells to its peak at 55 %, sinks to 60 % by the top, then cut off
+    const shape = p < 0.55 ? 0.7 + 0.3 * Math.sin(Math.PI / 2 * p / 0.55) : 1 - 0.4 * (p - 0.55) / 0.45;
+    const env = Math.min(1, u / 0.03) * (u < sweep ? 1 : Math.max(0, 1 - (u - sweep) / release)) * shape;
+    dry[i] = Math.tanh(osc / norm * env * 1.6);
+  }
+  // Corridor: one echo feeding back, one dull slap
+  const buf = ctx.createBuffer(1, n, sr);
+  const d = buf.getChannelData(0);
+  const d1 = Math.floor(sr * 0.115), d2 = Math.floor(sr * 0.19);
+  let peak = 0, dull = 0;
+  for (let i = 0; i < n; i++) {
+    const slap = i >= d2 ? dry[i - d2] : 0;
+    dull += 0.25 * (slap - dull);
+    d[i] = dry[i] + (i >= d1 ? 0.18 * d[i - d1] : 0) + 0.12 * dull;
+    peak = Math.max(peak, Math.abs(d[i]));
+  }
+  const fade = Math.floor(sr * 0.08);
+  for (let i = 0; i < fade; i++) d[n - 1 - i] *= i / fade;
+  if (peak > 0) for (let i = 0; i < n; i++) d[i] /= peak;
+  return buf;
+}
+
+/**
  * One explosion as a buffer: brown noise for the rumble, white noise behind
  * a filter that opens only to a muffled 2.6 kHz at the bang and then closes,
  * a dull crackle in the first half second, a deep thump - and everything
@@ -484,15 +534,9 @@ const RECIPES = {
     s.tone(b, t + 0.1, { type: 'sine', from: 92, to: 54, dur: 1.0, gain: 0.1, attack: 0.2 });
     s.noise(b, t + 0.25, { dur: 0.35, type: 'highpass', from: 6000, to: 3500, gain: 0.03, attack: 0.02 });
   } },
-  // Red alert: a ship's klaxon - a rising, falling whoop three times over,
-  // two detuned saws through a filter, a pulse of noise on each.
-  alarm: { max: 1, gap: 2.5, build: (s, b, t) => {
-    for (let i = 0; i < 3; i++) {
-      const at = t + i * 0.62;
-      s.tone(b, at, { type: 'sawtooth', from: 440, to: 880, dur: 0.48, gain: 0.07, filter: 1800, attack: 0.02 });
-      s.tone(b, at, { type: 'sawtooth', from: 446, to: 890, dur: 0.48, gain: 0.05, filter: 1800, attack: 0.02 });
-      s.tone(b, at + 0.02, { type: 'square', from: 220, to: 440, dur: 0.45, gain: 0.025, filter: 900, attack: 0.02 });
-    }
+  // Red alert: the starship klaxon (renderRedAlert), always at the same pitch.
+  alarm: { max: 1, gap: 5, vary: 0, build: (s, b, t) => {
+    s.rendered(b, t, renderRedAlert, { gain: 0.2 });
   } },
   // The impact: a deep boom that rolls on, a crack of rock on top, the
   // rumble of the fire settling.
