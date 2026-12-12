@@ -27,7 +27,7 @@ import { openBattle } from './ui/battle.js';
 import { battleKey } from './render/courses.js';
 import { MapView } from './render/map.js';
 import { SpaceView } from './render/space.js';
-import { sfx, bindUi, LOG_SFX } from './audio/sfx.js';
+import { sfx, bindUi, LOG_SFX, IMPACT_LEAD } from './audio/sfx.js';
 import { music, bindMusic } from './audio/music.js';
 import { Voice } from './voice.js';
 import { radio } from './audio/radio.js';
@@ -533,8 +533,15 @@ net.on('view', (m) => {
     }
     if (newBattles.length) map.playBattles?.(newBattles, view.you);
     // Meteors that struck a world: the impact plays out there.
-    const struck = settled(view).flatMap(l => l.entries).filter(e => e.type === 'impact' && e.planetId != null).map(e => e.planetId);
-    if (struck.length) map.playImpacts?.(struck);
+    const struck = settled(view).flatMap(l => l.entries).filter(e => e.type === 'impact' && e.planetId != null).map(e => e.planetId)
+      .filter((id, i, all) => all.indexOf(id) === i);
+    if (struck.length) {
+      // The sound starts early by its rushing-in, so the hit falls on the flash.
+      const starts = map.playImpacts?.(struck) || struck.map((planetId, i) => ({ planetId, delay: 1000 + i * 400 }));
+      for (const { planetId, delay } of starts) {
+        setTimeout(() => sfx.play('impact', { pan: panOf(planetId) }), Math.max(0, delay - IMPACT_LEAD * 1000));
+      }
+    }
   }
   lastTurn = view.turn;
 
@@ -873,7 +880,7 @@ function panOf(planetId) {
 }
 
 // Important things first: with many events, the rest falls by the wayside.
-const SFX_PRIO = ['impact', 'victory', 'eliminated', 'averted', 'lost', 'alien', 'invade', 'combat', 'wormhole', 'meteor', 'expand',
+const SFX_PRIO = ['victory', 'eliminated', 'averted', 'lost', 'alien', 'invade', 'combat', 'wormhole', 'meteor', 'expand',
   'colonize', 'settle', 'tech', 'build', 'terra', 'arrive', 'warn'];
 
 /**

@@ -338,6 +338,70 @@ function renderLaser(ctx, dur = 0.26) {
   return buf;
 }
 
+/** Seconds of the meteor rushing in before the impact sound hits - start it this much early. */
+export const IMPACT_LEAD = 0.55;
+
+/**
+ * A meteor strikes a world. First it rushes in: noise behind a filter
+ * sinking from a hiss to a roar, swelling, a falling whistle on top - cut
+ * short by the hit. Then a sharp crack, a deep thump sinking to 28 Hz, and a
+ * wall of brown noise behind a closing filter that rolls on for seconds,
+ * all driven into saturation. Under the tail the fire crackles in sparse,
+ * dull pops. A last low-pass: heard through the hull of a ship in orbit.
+ */
+function renderImpact(ctx, dur = 4.4) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * dur);
+  const buf = ctx.createBuffer(1, n, sr);
+  const d = buf.getChannelData(0);
+  const lead = IMPACT_LEAD;
+  let roarLo = 0, roarHi = 0, whistle = 0, brown = 0, lp = 0, lp2 = 0, crackLp = 0;
+  let phase = 0, pop = 0, popLp = 0, out = 0, peak = 0;
+  const popFade = Math.exp(-1 / (0.012 * sr));
+  const dull = 1 - Math.exp(-2 * Math.PI * 3200 / sr);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const w = Math.random() * 2 - 1;
+    brown = (brown + 0.02 * w) / 1.02;
+    let x = 0;
+    if (t < lead) {
+      // Rushing in: a band of noise from a hiss down to a roar, swelling
+      const q = t / lead;
+      const fc = 3200 * Math.pow(0.2, q);
+      roarHi += (1 - Math.exp(-2 * Math.PI * fc / sr)) * (w - roarHi);
+      roarLo += (1 - Math.exp(-2 * Math.PI * fc * 0.35 / sr)) * (w - roarLo);
+      whistle += 2 * Math.PI * (950 * Math.pow(0.4, q)) / sr;
+      x = ((roarHi - roarLo) * 2.2 + Math.sin(whistle) * 0.12) * q * q;
+    } else {
+      const u = t - lead;
+      // Crack: bright noise, gone within a few milliseconds
+      crackLp += 0.35 * (w - crackLp);
+      const crack = (w - crackLp) * Math.exp(-u / 0.012) * 1.4;
+      // Thump: 68 -> 28 Hz
+      phase += 2 * Math.PI * (28 + 40 * Math.exp(-u / 0.12)) / sr;
+      const thump = Math.sin(phase) * Math.exp(-u / 0.55) * 1.5;
+      // Rumble: a filter closing from 2 kHz to 110 Hz, rolling slowly
+      const fc = 110 + 1900 * Math.exp(-u / 0.1);
+      const a = 1 - Math.exp(-2 * Math.PI * fc / sr);
+      lp += a * (w - lp);
+      lp2 += a * (lp - lp2);
+      const env = (u < 0.008 ? u / 0.008 : Math.exp(-u / 1.0)) * (1 + 0.3 * Math.sin(2 * Math.PI * 2.7 * u) * Math.min(1, u / 0.4));
+      const rumble = (brown * 3.8 + lp2 * 1.4) * env;
+      // The fire: sparse pops, thinning out
+      if (u > 0.35 && Math.random() < 22 * Math.exp(-u / 2.2) / sr) pop = 0.25 + Math.random() * 0.4;
+      pop *= popFade;
+      popLp += 0.18 * (w * pop - popLp);
+      x = crack + thump + rumble + popLp * 2.2 * Math.exp(-u / 2.5);
+    }
+    out += dull * (Math.tanh(x * 1.7) - out);
+    d[i] = out;
+    peak = Math.max(peak, Math.abs(out));
+  }
+  const fade = Math.floor(sr * 0.15);
+  for (let i = 0; i < fade; i++) d[n - 1 - i] *= i / fade;
+  if (peak > 0) for (let i = 0; i < n; i++) d[i] /= peak;
+  return buf;
+}
+
 /**
  * A ship goes into the scrap press: the hydraulics groan, the hull crunches
  * in grainy bursts behind a filter that closes as the metal gets denser,
@@ -538,13 +602,10 @@ const RECIPES = {
   alarm: { max: 1, gap: 5, vary: 0, build: (s, b, t) => {
     s.rendered(b, t, renderRedAlert, { gain: 0.2 });
   } },
-  // The impact: a deep boom that rolls on, a crack of rock on top, the
-  // rumble of the fire settling.
-  impact: { max: 1, gap: 1, build: (s, b, t) => {
-    s.noise(b, t, { dur: 0.25, type: 'highpass', from: 2400, to: 900, gain: 0.12, attack: 0.002 });
-    s.tone(b, t, { type: 'sine', from: 90, to: 28, dur: 2.2, gain: 0.22, attack: 0.01 });
-    s.noise(b, t + 0.02, { dur: 2.4, type: 'lowpass', from: 900, to: 60, gain: 0.18, attack: 0.02 });
-    s.tone(b, t + 0.05, { type: 'sawtooth', from: 60, to: 34, dur: 1.6, gain: 0.06, filter: 300, attack: 0.03 });
+  // The impact: rushing in, the hit, the rumble, the fire (renderImpact).
+  // Started IMPACT_LEAD early, so the hit falls on the flash on the map.
+  impact: { max: 3, gap: 0.35, vary: 0.06, build: (s, b, t) => {
+    s.rendered(b, t, renderImpact, { gain: 0.4 });
   } },
   // Averted: relief - a warm chord opening upwards.
   averted: { max: 1, gap: 1, build: (s, b, t) => {
@@ -576,8 +637,9 @@ export const LOG_SFX = {
   combat: 'combat', invade: 'invade', colonize: 'colonize', settle: 'settle',
   build: 'build', tech: 'tech', terra: 'terra', arrive: 'arrive', warn: 'warn',
   galaxy: 'expand', wormhole: 'wormhole', alien: 'alien', meteor: 'meteor',
-  // Red alert itself sounds from ui/redalert.js - also when the dev mode sends one.
-  impact: 'impact', averted: 'averted',
+  // Red alert itself sounds from ui/redalert.js - also when the dev mode sends one;
+  // the impact from main.js, along with its picture on the map.
+  averted: 'averted',
   lost: 'lost', eliminated: 'eliminated', victory: 'victory'
 };
 

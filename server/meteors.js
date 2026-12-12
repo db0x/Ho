@@ -17,7 +17,7 @@
 // Collision course (METEOR.impact): now and then one is aimed straight at a
 // colony. Its owner sees it at once, wherever it is - red alert - and has
 // some ten turns to catch it. If nobody does, it wipes the colony out: no
-// population, no satellites, no station, and the world burns for a while,
+// population, no satellites, no station, no fleet in its orbit, and the world burns for a while,
 // so that nobody can settle it. The ore stays in the crater.
 import { METEOR, SHIP_DEFS, dist, holeZone, blocked, meteorAt, meteorMeet, oreOf, shipStats, supplyDistance } from '../shared/rules.js';
 import { makeRng } from './galaxy.js';
@@ -392,8 +392,21 @@ function impact(game, m, entries) {
   planet.burning = METEOR.impact.burn;
   planet.burnedFrom = old?.id ?? null;
   planet.metalReserve = Math.round((planet.metalReserve || 0) + m.metal);
+  // Whatever is in orbit goes down with it - ships, cargo, ore, anyone's.
+  // Fleets that left this turn got away; the battle after this finds none.
+  const wrecked = new Map();           // player id -> ships lost
+  for (const f of game.fleets) {
+    if (f.at !== planet.id || !f.ships.length) continue;
+    const p = playerById(game, f.owner);
+    if (p) {
+      p.stats.losses += f.ships.length;
+      wrecked.set(p.id, (wrecked.get(p.id) || 0) + f.ships.length);
+    }
+    f.ships = [];
+  }
   const eyes = new Set(game.players.filter(p => p.alive && p.seenMeteors?.has(m.id)).map(p => p.id));
   if (old) eyes.add(old.id);
+  for (const id of wrecked.keys()) eyes.add(id);
   // Whoever saw it hit knows the world is empty now - not an old memory of it.
   for (const id of eyes) {
     const k = playerById(game, id)?.knowledge?.[planet.id];
@@ -402,6 +415,8 @@ function impact(game, m, entries) {
   if (eyes.size) entries.push({ type: 'impact', playerIds: [...eyes], planetId: planet.id,
     key: old ? 'log.meteorImpact' : 'log.meteorImpactFree',
     params: { planet: planet.name, player: old?.name ?? null, pop: lost, n: METEOR.impact.burn, count: METEOR.impact.burn } });
+  for (const [id, n] of wrecked) entries.push({ type: 'impact', playerIds: [id], private: id, planetId: planet.id,
+    key: 'log.impactFleets', params: { planet: planet.name, n, count: n } });
 }
 
 /**

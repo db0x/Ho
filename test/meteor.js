@@ -12,6 +12,7 @@ import { resolveTurn } from '../server/game/turn.js';
 import { addShip, newFleet } from '../server/game/fleets.js';
 import { meteorsOf, placeMeteor, spawnMeteor, meteorTurn, spotMeteors, threatMeteor, devImpact } from '../server/meteors.js';
 import { runBot } from '../server/ai/bot.js';
+import { memory } from '../server/ai/memory.js';
 import { radioTurn } from '../server/radio/chatter.js';
 import { METEOR, SHIP_DEFS, oreOf, dist, meteorAt, planetCapacity } from '../shared/rules.js';
 
@@ -328,9 +329,19 @@ function passing(g, home, { turns = 2, off = 40, speed = 40, metal = 150 } = {})
   assert(!buildView(g, other).meteors.some(x => x.id === m.id) || dist(m, g.galaxy.planets[other.homeworld]) < 300,
     'Others see it only by their own eyes');
 
+  // A fleet waiting in the colony's orbit - it goes down with it
+  const parked = newFleet(g, me.id, colony);
+  addShip(g, parked, 'fighter', me.tech);
+  addShip(g, parked, 'fighter', me.tech);
+  const losses = me.stats.losses;
+
   // Not caught: the impact
-  let hit = null;
-  for (let i = 0; i < 6 && !hit; i++) hit = resolveTurn(g).find(e => e.key === 'log.meteorImpact');
+  let hit = null, wreck = null;
+  for (let i = 0; i < 6 && !hit; i++) {
+    const es = resolveTurn(g);
+    hit = es.find(e => e.key === 'log.meteorImpact');
+    wreck = es.find(e => e.key === 'log.impactFleets');
+  }
   assert(hit?.params.planet === colony.name && hit.playerIds.includes(me.id), 'The impact is reported: ' + JSON.stringify(hit));
   assert(colony.owner == null && colony.pop === 0 && !colony.defenses.length, 'The colony is wiped out');
   assert(colony.burning === METEOR.impact.burn, `It burns for ${METEOR.impact.burn} turns: ${colony.burning}`);
@@ -340,6 +351,9 @@ function passing(g, home, { turns = 2, off = 40, speed = 40, metal = 150 } = {})
   const vp = buildView(g, me).planets[colony.id];
   assert(vp.burning === colony.burning && vp.owner == null, 'The view shows it burning and empty');
   assert(me.alive, 'A meteor never throws an empire out');
+  assert(!g.fleets.includes(parked) && !g.fleets.some(f => f.at === colony.id), 'Every fleet in its orbit is destroyed');
+  assert(me.stats.losses === losses + 2, `Counted as losses: ${me.stats.losses - losses}`);
+  assert(wreck?.private === me.id && wreck.params.n === 2, 'The owner of the fleet is told: ' + JSON.stringify(wreck));
 
   // Settlers wait in orbit while it burns ...
   const settlers = newFleet(g, me.id, colony);
@@ -407,6 +421,33 @@ function passing(g, home, { turns = 2, off = 40, speed = 40, metal = 150 } = {})
   }
   console.log(`AI rescue: ${saved} colonies saved, ${struck} struck.`);
   assert(saved >= 2, `The AI should save its colony most of the time (${saved} of 3)`);
+}
+
+// 16) The AI clears out of an orbit that is struck next turn - even the
+// world it guards
+{
+  const g = createGame('AI evacuates');
+  Object.assign(g.settings, { seed: 5, turnTimer: 0, maxTurns: 0 });
+  for (let i = 0; i < 2; i++) addPlayer(g, { isBot: true });
+  startGame(g);
+  g.meteors = [];
+  const bot = g.players[0];
+  const home = g.galaxy.planets[bot.homeworld];
+  const colony = g.galaxy.planets.filter(p => !p.owner && planetCapacity(p) >= 2)
+    .sort((a, b) => dist(a, home) - dist(b, home))[1];
+  colony.owner = bot.id; colony.pop = 8;
+  const guard = newFleet(g, bot.id, colony);
+  for (let i = 0; i < 3; i++) addShip(g, guard, 'fighter', bot.tech);
+  const m = threatMeteor(g, undefined, { planet: colony, turns: 1 });
+  assert(m && m.life === 1, 'A meteor striking next turn: ' + m?.life);
+  // The colony is the world it guards - left to itself, the fleet would hold out there
+  memory(g, bot).guard = { id: colony.id, until: g.turn + 6 };
+  runBot(g, bot);
+  const to = bot.orders.moves[guard.id];
+  assert(to != null && to !== colony.id && g.galaxy.planets[to].owner === bot.id, 'The AI sends the fleet to another own world: ' + to);
+  const es = resolveTurn(g);
+  assert(es.some(e => e.key === 'log.meteorImpact'), 'The meteor strikes');
+  assert(g.fleets.includes(guard) && guard.ships.length === 3, 'The fleet got away');
 }
 
 // 12) The AI catches meteors and brings the ore home

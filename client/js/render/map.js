@@ -130,8 +130,14 @@ export class MapView {
   playImpacts(planetIds) {
     const now = performance.now();
     // After the turn banner (main.js showTurnBanner, 1.1 s) - not hidden behind it.
-    for (const id of planetIds) this.impacts.push({ planetId: id, t0: now + 1000 + this.impacts.length * 400 });
+    const starts = planetIds.map((id) => {
+      const t0 = now + 1000 + this.impacts.length * 400;
+      this.impacts.push({ planetId: id, t0 });
+      return { planetId: id, delay: t0 - now };
+    });
     this.poke(IMPACT_MS + 1000 + this.impacts.length * 400 + 200);
+    // When each one flashes, from now in ms - for the sound (main.js).
+    return starts;
   }
 
   /** When the battle at this place starts or ends on the map - null if none plays there. */

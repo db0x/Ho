@@ -10,7 +10,7 @@
 // module, all working on the same situation `s`.
 import { diplomacy } from './diplomacy.js';
 import { planResearch, terraform } from './economy.js';
-import { organizeFleets, orderFleets, logistics, salvage, meteorErrands } from './fleets.js';
+import { organizeFleets, orderFleets, logistics, salvage, meteorErrands, evacuate } from './fleets.js';
 import { intercepts } from './intercept.js';
 import { scrap, build, refit } from './shipyard.js';
 import { survey, assessEnemies } from './situation.js';
@@ -38,6 +38,8 @@ export function runBot(game, bot) {
   salvage(s);
   // Meteors: transporters catch them and bring the ore home.
   meteorErrands(s);
+  // A meteor strikes next turn: out of that orbit.
+  evacuate(s);
   orderFleets(s);
   if (s.hard) recall(s);
   if (s.hard) detach(s);

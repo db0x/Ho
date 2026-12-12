@@ -341,14 +341,16 @@ like the fair shares above: whoever has been threatened the least is next.
   it meets the meteor on its last stretch. Anyone may catch it, a neighbour
   too; then you read who saved your colony.
 - **Not caught:** the impact wipes the colony out – no population, no
-  satellites, no station; fleets in orbit are spared. The planet **burns for
+  satellites, no station – and every fleet in orbit goes down with it, whoever
+  it belongs to. Get your ships out in time. The planet **burns for
   10 turns**: charred, cracked with glowing lava, smoke drifting off. As long
   as it burns, nobody can settle it; colony ships wait in orbit. The ore the
   meteor carried stays in the crater – the planet's metal reserve grows by it.
   When the fire is out, you hear that it can be settled again.
 
 The AI colonies defend themselves: threatened, they build a transporter in
-the planet's orbit and send it after the meteor.
+the planet's orbit and send it after the meteor. If that fails, they pull
+their fleets out before the impact.
 
 ## Aliens
 

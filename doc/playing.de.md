@@ -358,15 +358,17 @@ seltensten bedroht war, ist als Nächstes dran.
   des Planeten genügt, er trifft den Meteoriten auf dem letzten Stück. Fangen
   darf ihn jeder, auch ein Nachbar; dann liest du, wer deine Kolonie gerettet hat.
 - **Nicht abgefangen:** Der Einschlag löscht die Kolonie aus – keine
-  Bevölkerung, keine Satelliten, keine Station; Flotten im Orbit bleiben
-  verschont. Der Planet **brennt 10 Runden lang**: verkohlt, von glühender Lava
+  Bevölkerung, keine Satelliten, keine Station – und jede Flotte im Orbit geht
+  mit unter, gleich wem sie gehört. Bring deine Schiffe vorher in Sicherheit.
+  Der Planet **brennt 10 Runden lang**: verkohlt, von glühender Lava
   durchzogen, Rauch steigt auf. Solange er brennt, kann ihn niemand besiedeln;
   Kolonieschiffe warten im Orbit. Das Erz des Meteoriten bleibt im Krater – der
   Metallvorrat des Planeten wächst um diese Menge. Ist das Feuer aus, hörst du,
   dass er wieder besiedelt werden kann.
 
 Die KI-Kolonien wehren sich: Bedroht, bauen sie einen Transporter im Orbit des
-Planeten und schicken ihn dem Meteoriten entgegen.
+Planeten und schicken ihn dem Meteoriten entgegen. Klappt das nicht, ziehen sie
+ihre Flotten vor dem Einschlag ab.
 
 ## Aliens
 
