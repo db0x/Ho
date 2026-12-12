@@ -7,7 +7,7 @@ import { drawFleetSolid } from './shipsprites.js';
 // The fleets as solids (shipsprites.js), seen this far from straight above.
 const SOLID_POSE = { tilt: 0.5 };
 import { dist, tempColor, rgb, holeZone, route, routeLength, reachOutline, supplyDistance, cutOff, travelDistance, WORMHOLE, meteorMeet, oreOf } from '../../shared/rules.js';
-import { drawMeteor, drawMeteorCourse, meteorRadius, meteorLines, METEOR_MIN_PX, METEOR_COLOR } from './meteors.js';
+import { drawMeteor, drawMeteorCourse, meteorRadius, meteorLines, METEOR_MIN_PX, METEOR_COLOR, drawThreatCourse, drawThreatHalo, drawImpactTarget, drawImpactFx, IMPACT_MS } from './meteors.js';
 import { suppliesMe } from '../allies.js';
 import { t } from '../i18n.js';
 import {
@@ -92,6 +92,7 @@ export class MapView {
     this._activeUntil = 0;
     this._tiles = new Map();
     this.battleFx = new BattleFx();
+    this.impacts = [];
     this._bind();
     this.resize();
   }
@@ -123,6 +124,20 @@ export class MapView {
   playBattles(list, you) {
     this.battleFx.start(list, you);
     this.poke(this.battleFx.remaining() + 100);
+  }
+
+  /** A meteor struck these worlds in the last turn: flash, shockwave, debris. */
+  playImpacts(planetIds) {
+    const now = performance.now();
+    // After the turn banner (main.js showTurnBanner, 1.1 s) - not hidden behind it.
+    const starts = planetIds.map((id) => {
+      const t0 = now + 1000 + this.impacts.length * 400;
+      this.impacts.push({ planetId: id, t0 });
+      return { planetId: id, delay: t0 - now };
+    });
+    this.poke(IMPACT_MS + 1000 + this.impacts.length * 400 + 200);
+    // When each one flashes, from now in ms - for the sound (main.js).
+    return starts;
   }
 
   /** When the battle at this place starts or ends on the map - null if none plays there. */
@@ -489,6 +504,7 @@ export class MapView {
     }
     ctx.globalAlpha = 1;
 
+    this.drawThreats(ctx, v);
     this.battleFx.draw(ctx, performance.now(), (id, at) => {
       if (at) {
         // In open space: a small spot to circle around, no world, no shield.
@@ -561,7 +577,7 @@ export class MapView {
       if (m) {
         if (selFleet?.mine && !v.spectator) this.catchPreview(ctx, selFleet, m, spots.get(selFleet.id));
         this.tooltipAt(ctx, ...this.w2s(m.x, m.y), Math.max(METEOR_MIN_PX, meteorRadius(m) * this.cam.zoom),
-          t('meteor.name'), meteorLines(m));
+          t('meteor.name'), meteorLines(m, m.impact != null ? v.planets[m.impact] : null));
       }
     }
   }
@@ -576,7 +592,10 @@ export class MapView {
     const z = this.cam.zoom;
     const toScreen = (p) => this.w2s(p.x, p.y);
     ctx.globalAlpha = this.dim(null);
+    const now = performance.now() / 1000;
     for (const m of list) {
+      // On a collision course: in alarm red, right down to the world.
+      if (m.impact != null) { drawThreatCourse(ctx, m, toScreen, now); continue; }
       const hot = (this.selection?.type === 'meteor' || this.hover?.type === 'meteor')
         && (this.selection?.id === m.id || this.hover?.id === m.id);
       drawMeteorCourse(ctx, m, toScreen, this.phase, { hot });
@@ -589,14 +608,38 @@ export class MapView {
       // The tail reaches back most of the way it came in the last turn.
       const tail = Math.max(R * 5, Math.hypot(m.vx, m.vy) * 0.8 * z);
       ctx.globalAlpha = this.dim(null);
+      if (m.impact != null) drawThreatHalo(ctx, sx, sy, R, now);
       drawMeteor(ctx, sx, sy, R, angle, this.phase, { seed: m.seed, tail });
       if (this.selection?.type === 'meteor' && this.selection.id === m.id) this.ringAt(ctx, sx, sy, R * 1.6 + 4);
       if (this.showNames && z > 0.3) {
-        label(ctx, t('meteor.label', { metal: m.metal }), sx, sy + R * 1.6 + 16, METEOR_COLOR, z, 11);
+        label(ctx, t('meteor.label', { metal: m.metal }), sx, sy + R * 1.6 + 16, m.impact != null ? '#ff6a5c' : METEOR_COLOR, z, 11);
       }
       this.hit.push({ type: 'meteor', id: m.id, x: sx, y: sy, r: Math.max(12, R * 1.3) });
     }
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Over the worlds: the target ring with its countdown around every world
+   * a meteor is aimed at, and the impacts of the last turn playing out.
+   */
+  drawThreats(ctx, v) {
+    const z = this.cam.zoom, now = performance.now();
+    for (const m of v.meteors || []) {
+      const p = m.impact != null ? v.planets[m.impact] : null;
+      if (!p) continue;
+      const [sx, sy] = this.w2s(p.x, p.y);
+      const r = planetRadius(p) * z;
+      if (sx < -r - 80 || sy < -r - 80 || sx > this.w + r + 80 || sy > this.h + r + 80) continue;
+      drawImpactTarget(ctx, sx, sy, r, m.left, now / 1000);
+    }
+    this.impacts = this.impacts.filter(i => now - i.t0 < IMPACT_MS);
+    for (const i of this.impacts) {
+      const p = v.planets[i.planetId];
+      if (!p) continue;
+      const [sx, sy] = this.w2s(p.x, p.y);
+      drawImpactFx(ctx, sx, sy, Math.max(4, planetRadius(p) * z), (now - i.t0) / IMPACT_MS, p.id + 1);
+    }
   }
 
   /**

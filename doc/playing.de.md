@@ -340,6 +340,36 @@ Meteorit.
 
 Die KI-Kolonien fangen Meteoriten ebenfalls, mit einem eigenen Transporter.
 
+### Kollisionskurs
+
+Ab Runde 25 hält ab und zu ein Meteorit genau auf eine Kolonie zu. Nie auf
+einen Heimatplaneten, nie auf den einzigen Planeten einer Kolonie, nie zwei
+zugleich – und reihum wie oben bei der gerechten Verteilung: Wer bisher am
+seltensten bedroht war, ist als Nächstes dran.
+
+- **Roter Alarm:** Sobald er hereinkommt, weißt du es – egal wo er ist, auch
+  im Nebel des Krieges. Ein rotes Banner oben nennt den Planeten und die Runden
+  bis zum Einschlag (*Zeigen* holt den Meteoriten ins Bild), der Bildschirmrand
+  pulsiert rot, die Sirene heult, und deine Crew meldet es über Funk. Auf der
+  Karte läuft sein Kurs rot bis zum Planeten, der einen Zielring mit Countdown
+  trägt. In den letzten zwei Runden pulsiert alles schneller.
+- **Zeit zum Handeln:** Der Einschlag kommt etwa 10–14 Runden nach seinem
+  Auftauchen. Fang ihn wie jeden anderen Meteoriten – ein Transporter im Orbit
+  des Planeten genügt, er trifft den Meteoriten auf dem letzten Stück. Fangen
+  darf ihn jeder, auch ein Nachbar; dann liest du, wer deine Kolonie gerettet hat.
+- **Nicht abgefangen:** Der Einschlag löscht die Kolonie aus – keine
+  Bevölkerung, keine Satelliten, keine Station – und jede Flotte im Orbit geht
+  mit unter, gleich wem sie gehört. Bring deine Schiffe vorher in Sicherheit.
+  Der Planet **brennt 10 Runden lang**: verkohlt, von glühender Lava
+  durchzogen, Rauch steigt auf. Solange er brennt, kann ihn niemand besiedeln;
+  Kolonieschiffe warten im Orbit. Das Erz des Meteoriten bleibt im Krater – der
+  Metallvorrat des Planeten wächst um diese Menge. Ist das Feuer aus, hörst du,
+  dass er wieder besiedelt werden kann.
+
+Die KI-Kolonien wehren sich: Bedroht, bauen sie einen Transporter im Orbit des
+Planeten und schicken ihn dem Meteoriten entgegen. Klappt das nicht, ziehen sie
+ihre Flotten vor dem Einschlag ab.
+
 ## Aliens
 
 Gelegentlich erscheinen Aliens: ein **Alien-Träger** und mehrere

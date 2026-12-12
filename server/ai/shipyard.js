@@ -4,7 +4,7 @@ import {
   shipStats, travelDistance, dist, buildLock, shipCost, buildCost, stationReady, recycleValue, refitTotal, SHIP_DEFS
 } from '../../shared/rules.js';
 import { planetById } from '../game/game.js';
-import { meteorsSeen } from '../meteors.js';
+import { meteorsSeen, threatens } from '../meteors.js';
 import { setOrders } from '../game/orders.js';
 
 export function build(s) {
@@ -90,6 +90,19 @@ export function build(s) {
     const have = myFleets.reduce((a, f) => a + f.ships.filter(s => s.cargo).length, 0);
     if (have < (P.satellites >= 3 ? 2 : 1) && surplus(s).length) order.push([yard, 'transport', 1]);
   };
+  const rescue = () => {
+    // A meteor on a collision course with an own colony and nobody after it:
+    // a transporter right there, in its orbit - it catches the meteor before
+    // the impact. Before everything else: the colony is at stake.
+    for (const m of meteorsSeen(game, bot.id)) {
+      if (!threatens(game, bot.id, m)) continue;
+      const target = game.galaxy.planets[m.impact];
+      if (target?.owner !== bot.id || order.some(o => o[1] === 'transport')) continue;
+      if (myFleets.some(f => f.catch === m.id)) continue;
+      const idle = myFleets.some(f => f.ships.some(x => SHIP_DEFS[x.type]?.hold) && f.at === target.id && !f.dest && !f.catch);
+      if (!idle) order.push([target, 'transport', 1]);
+    }
+  };
   const haulers = () => {
     // Meteors in sight and no transporter to catch them: one for the ore,
     // a second for a big empire.
@@ -136,6 +149,7 @@ export function build(s) {
     else if (threatened.size) order.push([fighterYard, 'fighter', 2]);
   };
 
+  rescue();
   scouts();
   if (hit) satellites();
   // Warlike empires arm first after the start, then they settle.

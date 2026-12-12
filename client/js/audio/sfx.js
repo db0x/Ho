@@ -208,6 +208,56 @@ export class Sfx {
 const RENDER_VARIANTS = 4;
 
 /**
+ * Red alert in the spirit of an old starship bridge: a hollow, tubular whoop
+ * that climbs from about 460 to 880 Hz in 0.7 s, nearly evenly, with a slight
+ * stepped warble - then a long breath of pause, every 1.8 s, three times.
+ * Built from harmonics: the second loudest, the first and third 6 dB below,
+ * the rest falling away steeply - that gives the hollow sound. Loudest a
+ * little past the middle, then fading, cut off at the top. Two soft echoes,
+ * as if it rang down the ship's corridors.
+ */
+const RED_ALERT_HARMONICS = [0.5, 1, 0.5, 0.13, 0.035, 0.022];
+function renderRedAlert(ctx) {
+  const sr = ctx.sampleRate;
+  const whoops = 3, period = 1.8, sweep = 0.7, release = 0.03;
+  const dur = period * (whoops - 1) + sweep + 0.5;
+  const n = Math.floor(sr * dur);
+  const dry = new Float32Array(n);
+  const norm = RED_ALERT_HARMONICS.reduce((s, h) => s + h, 0);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const k = Math.floor(t / period), u = t - k * period;
+    if (k >= whoops || u > sweep + release) { phase = 0; continue; }
+    const p = Math.min(1, u / sweep);
+    // 460 -> 880 Hz, evenly at first, levelling off at the top, warbling in small steps
+    const f = (460 + 420 * (1 - Math.pow(1 - p, 1.2))) * (1 + 0.008 * Math.sin(2 * Math.PI * 9 * u));
+    phase = (phase + f / sr) % 1;
+    let osc = 0;
+    for (let h = 0; h < RED_ALERT_HARMONICS.length; h++) osc += RED_ALERT_HARMONICS[h] * Math.sin(2 * Math.PI * (h + 1) * phase);
+    // Swells to its peak at 55 %, sinks to 60 % by the top, then cut off
+    const shape = p < 0.55 ? 0.7 + 0.3 * Math.sin(Math.PI / 2 * p / 0.55) : 1 - 0.4 * (p - 0.55) / 0.45;
+    const env = Math.min(1, u / 0.03) * (u < sweep ? 1 : Math.max(0, 1 - (u - sweep) / release)) * shape;
+    dry[i] = Math.tanh(osc / norm * env * 1.6);
+  }
+  // Corridor: one echo feeding back, one dull slap
+  const buf = ctx.createBuffer(1, n, sr);
+  const d = buf.getChannelData(0);
+  const d1 = Math.floor(sr * 0.115), d2 = Math.floor(sr * 0.19);
+  let peak = 0, dull = 0;
+  for (let i = 0; i < n; i++) {
+    const slap = i >= d2 ? dry[i - d2] : 0;
+    dull += 0.25 * (slap - dull);
+    d[i] = dry[i] + (i >= d1 ? 0.18 * d[i - d1] : 0) + 0.12 * dull;
+    peak = Math.max(peak, Math.abs(d[i]));
+  }
+  const fade = Math.floor(sr * 0.08);
+  for (let i = 0; i < fade; i++) d[n - 1 - i] *= i / fade;
+  if (peak > 0) for (let i = 0; i < n; i++) d[i] /= peak;
+  return buf;
+}
+
+/**
  * One explosion as a buffer: brown noise for the rumble, white noise behind
  * a filter that opens only to a muffled 2.6 kHz at the bang and then closes,
  * a dull crackle in the first half second, a deep thump - and everything
@@ -283,6 +333,70 @@ function renderLaser(ctx, dur = 0.26) {
     peak = Math.max(peak, Math.abs(d[i]));
   }
   const fade = Math.floor(sr * 0.02);
+  for (let i = 0; i < fade; i++) d[n - 1 - i] *= i / fade;
+  if (peak > 0) for (let i = 0; i < n; i++) d[i] /= peak;
+  return buf;
+}
+
+/** Seconds of the meteor rushing in before the impact sound hits - start it this much early. */
+export const IMPACT_LEAD = 0.55;
+
+/**
+ * A meteor strikes a world. First it rushes in: noise behind a filter
+ * sinking from a hiss to a roar, swelling, a falling whistle on top - cut
+ * short by the hit. Then a sharp crack, a deep thump sinking to 28 Hz, and a
+ * wall of brown noise behind a closing filter that rolls on for seconds,
+ * all driven into saturation. Under the tail the fire crackles in sparse,
+ * dull pops. A last low-pass: heard through the hull of a ship in orbit.
+ */
+function renderImpact(ctx, dur = 4.4) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * dur);
+  const buf = ctx.createBuffer(1, n, sr);
+  const d = buf.getChannelData(0);
+  const lead = IMPACT_LEAD;
+  let roarLo = 0, roarHi = 0, whistle = 0, brown = 0, lp = 0, lp2 = 0, crackLp = 0;
+  let phase = 0, pop = 0, popLp = 0, out = 0, peak = 0;
+  const popFade = Math.exp(-1 / (0.012 * sr));
+  const dull = 1 - Math.exp(-2 * Math.PI * 3200 / sr);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const w = Math.random() * 2 - 1;
+    brown = (brown + 0.02 * w) / 1.02;
+    let x = 0;
+    if (t < lead) {
+      // Rushing in: a band of noise from a hiss down to a roar, swelling
+      const q = t / lead;
+      const fc = 3200 * Math.pow(0.2, q);
+      roarHi += (1 - Math.exp(-2 * Math.PI * fc / sr)) * (w - roarHi);
+      roarLo += (1 - Math.exp(-2 * Math.PI * fc * 0.35 / sr)) * (w - roarLo);
+      whistle += 2 * Math.PI * (950 * Math.pow(0.4, q)) / sr;
+      x = ((roarHi - roarLo) * 2.2 + Math.sin(whistle) * 0.12) * q * q;
+    } else {
+      const u = t - lead;
+      // Crack: bright noise, gone within a few milliseconds
+      crackLp += 0.35 * (w - crackLp);
+      const crack = (w - crackLp) * Math.exp(-u / 0.012) * 1.4;
+      // Thump: 68 -> 28 Hz
+      phase += 2 * Math.PI * (28 + 40 * Math.exp(-u / 0.12)) / sr;
+      const thump = Math.sin(phase) * Math.exp(-u / 0.55) * 1.5;
+      // Rumble: a filter closing from 2 kHz to 110 Hz, rolling slowly
+      const fc = 110 + 1900 * Math.exp(-u / 0.1);
+      const a = 1 - Math.exp(-2 * Math.PI * fc / sr);
+      lp += a * (w - lp);
+      lp2 += a * (lp - lp2);
+      const env = (u < 0.008 ? u / 0.008 : Math.exp(-u / 1.0)) * (1 + 0.3 * Math.sin(2 * Math.PI * 2.7 * u) * Math.min(1, u / 0.4));
+      const rumble = (brown * 3.8 + lp2 * 1.4) * env;
+      // The fire: sparse pops, thinning out
+      if (u > 0.35 && Math.random() < 22 * Math.exp(-u / 2.2) / sr) pop = 0.25 + Math.random() * 0.4;
+      pop *= popFade;
+      popLp += 0.18 * (w * pop - popLp);
+      x = crack + thump + rumble + popLp * 2.2 * Math.exp(-u / 2.5);
+    }
+    out += dull * (Math.tanh(x * 1.7) - out);
+    d[i] = out;
+    peak = Math.max(peak, Math.abs(out));
+  }
+  const fade = Math.floor(sr * 0.15);
   for (let i = 0; i < fade; i++) d[n - 1 - i] *= i / fade;
   if (peak > 0) for (let i = 0; i < n; i++) d[i] /= peak;
   return buf;
@@ -484,6 +598,20 @@ const RECIPES = {
     s.tone(b, t + 0.1, { type: 'sine', from: 92, to: 54, dur: 1.0, gain: 0.1, attack: 0.2 });
     s.noise(b, t + 0.25, { dur: 0.35, type: 'highpass', from: 6000, to: 3500, gain: 0.03, attack: 0.02 });
   } },
+  // Red alert: the starship klaxon (renderRedAlert), always at the same pitch.
+  alarm: { max: 1, gap: 5, vary: 0, build: (s, b, t) => {
+    s.rendered(b, t, renderRedAlert, { gain: 0.2 });
+  } },
+  // The impact: rushing in, the hit, the rumble, the fire (renderImpact).
+  // Started IMPACT_LEAD early, so the hit falls on the flash on the map.
+  impact: { max: 3, gap: 0.35, vary: 0.06, build: (s, b, t) => {
+    s.rendered(b, t, renderImpact, { gain: 0.4 });
+  } },
+  // Averted: relief - a warm chord opening upwards.
+  averted: { max: 1, gap: 1, build: (s, b, t) => {
+    s.seq(b, t, [392, 523, 659, 784], 0.09, { type: 'triangle', dur: 0.7, gain: 0.07 });
+    s.tone(b, t + 0.3, { type: 'sine', from: 1046, dur: 1, gain: 0.05, attack: 0.05 });
+  } },
   // Aliens: space tears open with a hiss, then an alien call - two
   // detuned voices sliding against each other over a pulsing throb.
   alien: { max: 1, gap: 0.8, build: (s, b, t) => {
@@ -509,6 +637,9 @@ export const LOG_SFX = {
   combat: 'combat', invade: 'invade', colonize: 'colonize', settle: 'settle',
   build: 'build', tech: 'tech', terra: 'terra', arrive: 'arrive', warn: 'warn',
   galaxy: 'expand', wormhole: 'wormhole', alien: 'alien', meteor: 'meteor',
+  // Red alert itself sounds from ui/redalert.js - also when the dev mode sends one;
+  // the impact from main.js, along with its picture on the map.
+  averted: 'averted',
   lost: 'lost', eliminated: 'eliminated', victory: 'victory'
 };
 

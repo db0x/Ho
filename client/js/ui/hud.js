@@ -2,6 +2,7 @@
 // the selection, the docks and tooltips - and puts the panels together;
 // each panel lives in ./hud/ with its own part of the game.
 import { buildTypesFor, ALIEN_TYPES } from '../../shared/rules.js';
+import { updateRedAlert } from './redalert.js';
 import { t } from '../i18n.js';
 import { makeDialog } from '../ui/dialog.js';
 import { openShipInfo } from '../ui/shipinfo.js';
@@ -107,6 +108,7 @@ export class Hud {
     this.view = view;
     if (!!view.spectator !== !!this._spectating) { this._spectating = !!view.spectator; this.chrome(); }
     this.topbar();
+    updateRedAlert(view, this.app);
     this.log();
     if (view.spectator) {
       this.league();

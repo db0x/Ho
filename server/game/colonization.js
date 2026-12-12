@@ -143,8 +143,11 @@ export function colonize(game, entries) {
                     : { key: 'log.settle', params: { planet: planet.name, amount: Math.round(landed * 10) / 10 } }) });
     } else if (unowned && cap < 1) {
       const hasColony = game.fleets.some(f => f.owner === owner && f.at === planet.id && f.ships.some(s => s.colonists > 0));
+      // Still burning after a meteor impact: the settlers wait in orbit.
       if (hasColony) entries.push({ type: 'warn', playerIds: [owner], private: owner, planetId: planet.id,
-        key: 'log.uninhabitable', params: { planet: planet.name } });
+        ...(planet.burning > 0
+          ? { key: 'log.stillBurning', params: { planet: planet.name, n: planet.burning, count: planet.burning } }
+          : { key: 'log.uninhabitable', params: { planet: planet.name } }) });
     }
   }
   for (const p of game.players) p.orders.unload = {};

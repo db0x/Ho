@@ -32,6 +32,10 @@ export const RADIO_EVENTS = {
   'crew.trophy':   { prio: 95,  chance: 1,    important: true },
   // Every meteor once, however recently the crew spoke - it does not come back.
   'crew.meteor':   { prio: 75,  chance: 1,    important: true, quiet: 0 },
+  // A colony at stake: red alert, the impact, the colony saved - always heard.
+  'crew.alarm':    { prio: 120, chance: 1,    important: true, quiet: 0 },
+  'crew.impact':   { prio: 115, chance: 1,    important: true, quiet: 0 },
+  'crew.averted':  { prio: 110, chance: 1,    important: true, quiet: 0 },
   betray:          { prio: 90,  chance: 1,    important: true },
   war:             { prio: 85,  chance: 1,    important: true },
   victory:         { prio: 80,  chance: 0.8,  important: true },
@@ -132,6 +136,16 @@ export function radioTurn(game, entries, rand = Math.random) {
         const giver = byName(e.params?.player), other = byName(e.params?.other);
         if (giver?.isBot && other) want(other.id, giver.id, 'betray');
       }
+    } else if (e.type === 'alarm' && e.key === 'log.meteorThreat') {
+      want(e.private, CREW, 'crew.alarm', { planet: e.params?.planet ?? null, voice: e.meteor,
+        ...(e.planetId != null ? { where: { planetId: e.planetId } } : {}) });
+    } else if (e.type === 'impact' && e.key === 'log.meteorImpact') {
+      const victim = byName(e.params?.player);
+      if (victim) want(victim.id, CREW, 'crew.impact', { planet: e.params?.planet ?? null, voice: 'impact' + e.planetId,
+        ...(e.planetId != null ? { where: { planetId: e.planetId } } : {}) });
+    } else if (e.type === 'averted') {
+      for (const id of e.playerIds || []) want(id, CREW, 'crew.averted', { planet: e.params?.planet ?? null, voice: 'saved' + e.planetId,
+        ...(e.planetId != null ? { where: { planetId: e.planetId } } : {}) });
     } else if (e.type === 'meteor' && e.key === 'log.meteorSpotted' && e.reach) {
       want(e.private, CREW, 'crew.meteor', { planet: e.params?.near ?? null, voice: e.meteor,
         ...(e.planetId != null ? { where: { planetId: e.planetId } } : {}) });

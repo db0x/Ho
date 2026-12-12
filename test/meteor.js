@@ -10,10 +10,11 @@ import { setOrders } from '../server/game/orders.js';
 import { addPlayer } from '../server/game/players.js';
 import { resolveTurn } from '../server/game/turn.js';
 import { addShip, newFleet } from '../server/game/fleets.js';
-import { meteorsOf, placeMeteor, spawnMeteor, meteorTurn, spotMeteors } from '../server/meteors.js';
+import { meteorsOf, placeMeteor, spawnMeteor, meteorTurn, spotMeteors, threatMeteor, devImpact } from '../server/meteors.js';
 import { runBot } from '../server/ai/bot.js';
+import { memory } from '../server/ai/memory.js';
 import { radioTurn } from '../server/radio/chatter.js';
-import { METEOR, SHIP_DEFS, oreOf, dist } from '../shared/rules.js';
+import { METEOR, SHIP_DEFS, oreOf, dist, meteorAt, planetCapacity } from '../shared/rules.js';
 
 let errors = 0;
 const assert = (ok, msg) => { if (!ok) { console.error('ERROR: ' + msg); errors++; } };
@@ -290,6 +291,163 @@ function passing(g, home, { turns = 2, off = 40, speed = 40, metal = 150 } = {})
   assert(!meteorsOf(g).includes(m), 'The meteor should be gone into the hole');
   assert(dist(m, bh) < 400, 'It should end near the hole, not beyond the edge');
   assert(swallowed, 'Whoever watched it should read that it fell into the hole');
+}
+
+// 13) Collision course: never the homeworld or an only world; red alert at
+// once; not caught, it wipes the colony out and the world burns - and the
+// ore stays in the crater
+{
+  const { g, me, other, home } = setup({ transports: 0 });
+  assert(threatMeteor(g) === null, 'No collision course while every empire has only its homeworld');
+  // A colony of mine, well away from home
+  const colony = g.galaxy.planets.filter(p => !p.owner && planetCapacity(p) >= 2)
+    .sort((a, b) => dist(b, home) - dist(a, home))[0];
+  colony.owner = me.id; colony.pop = 6; colony.defenses = [];
+  const reserve = colony.metalReserve;
+  let aimed = 0;
+  for (let i = 0; i < 20; i++) {
+    g.meteors = []; me.meteorThreats = 0;
+    const m = threatMeteor(g);
+    if (!m) continue;
+    aimed++;
+    assert(m.impact === colony.id, 'Only the colony is a target - never the homeworld, never the other empire\'s only world');
+    assert(m.life >= METEOR.impact.turns[0], `Time to catch it: ${m.life} turns`);
+    assert(dist(meteorAt(m, m.life), colony) < 1, 'The course ends right at the colony');
+  }
+  assert(aimed >= 15, `Collision courses found: ${aimed} of 20`);
+  assert(me.meteorThreats === 1, 'Counted for the empire threatened');
+
+  // Red alert: the owner sees it at once, wherever it is - the other empire does not
+  g.meteors = [];
+  const entries = [];
+  assert(devImpact(g, me, colony.id, entries), 'Dev mode: a meteor on a collision course');
+  const m = meteorsOf(g).find(x => x.impact === colony.id);
+  const alarm = entries.find(e => e.key === 'log.meteorThreat');
+  assert(alarm && alarm.private === me.id && alarm.params.n === 5, 'Red alert for the owner, impact in 5 turns: ' + JSON.stringify(alarm?.params));
+  const vm = buildView(g, me).meteors.find(x => x.id === m.id);
+  assert(vm && vm.impact === colony.id && vm.left === 5, 'The owner\'s map shows it and where it hits');
+  assert(!buildView(g, other).meteors.some(x => x.id === m.id) || dist(m, g.galaxy.planets[other.homeworld]) < 300,
+    'Others see it only by their own eyes');
+
+  // A fleet waiting in the colony's orbit - it goes down with it
+  const parked = newFleet(g, me.id, colony);
+  addShip(g, parked, 'fighter', me.tech);
+  addShip(g, parked, 'fighter', me.tech);
+  const losses = me.stats.losses;
+
+  // Not caught: the impact
+  let hit = null, wreck = null;
+  for (let i = 0; i < 6 && !hit; i++) {
+    const es = resolveTurn(g);
+    hit = es.find(e => e.key === 'log.meteorImpact');
+    wreck = es.find(e => e.key === 'log.impactFleets');
+  }
+  assert(hit?.params.planet === colony.name && hit.playerIds.includes(me.id), 'The impact is reported: ' + JSON.stringify(hit));
+  assert(colony.owner == null && colony.pop === 0 && !colony.defenses.length, 'The colony is wiped out');
+  assert(colony.burning === METEOR.impact.burn, `It burns for ${METEOR.impact.burn} turns: ${colony.burning}`);
+  assert(colony.metalReserve > reserve, 'The ore stays in the crater');
+  assert(planetCapacity(colony) === 0, 'Nobody can live on a burning world');
+  assert(!meteorsOf(g).includes(m), 'The meteor is gone');
+  const vp = buildView(g, me).planets[colony.id];
+  assert(vp.burning === colony.burning && vp.owner == null, 'The view shows it burning and empty');
+  assert(me.alive, 'A meteor never throws an empire out');
+  assert(!g.fleets.includes(parked) && !g.fleets.some(f => f.at === colony.id), 'Every fleet in its orbit is destroyed');
+  assert(me.stats.losses === losses + 2, `Counted as losses: ${me.stats.losses - losses}`);
+  assert(wreck?.private === me.id && wreck.params.n === 2, 'The owner of the fleet is told: ' + JSON.stringify(wreck));
+
+  // Settlers wait in orbit while it burns ...
+  const settlers = newFleet(g, me.id, colony);
+  addShip(g, settlers, 'colony', me.tech);
+  let burnt = 0, out = null, waited = false;
+  for (let i = 0; i < 12 && !out; i++) {
+    const es = resolveTurn(g);
+    if (es.some(e => e.key === 'log.stillBurning')) waited = true;
+    if (colony.owner == null) burnt++;
+    out = es.find(e => e.key === 'log.burnedOut');
+  }
+  assert(waited, 'Colony ships arriving at a burning world are told why they wait');
+  assert(out && out.private === me.id, 'Whoever lived there hears the fire is out');
+  assert(burnt >= METEOR.impact.burn - 1, `It could not be settled for ${burnt} turns`);
+  assert(!(colony.burning > 0) && planetCapacity(colony) >= 1, 'Afterwards it can be settled again');
+}
+
+// 14) Caught on its collision course: the colony is saved
+{
+  const { g, me, home } = setup({ transports: 0 });
+  const colony = g.galaxy.planets.filter(p => !p.owner && planetCapacity(p) >= 2)
+    .sort((a, b) => dist(b, home) - dist(a, home))[0];
+  colony.owner = me.id; colony.pop = 6;
+  assert(devImpact(g, me, colony.id, []), 'Dev mode: a meteor on a collision course');
+  const m = meteorsOf(g)[0];
+  const guard = newFleet(g, me.id, colony);
+  addShip(g, guard, 'transport', me.tech);
+  const r = setOrders(g, me, { move: { fleetId: guard.id, meteor: m.id } });
+  assert(!r, 'Catch order refused: ' + r?.error);
+  let saved = null, hit = null;
+  for (let i = 0; i < 6 && !saved && !hit; i++) {
+    const es = resolveTurn(g);
+    saved = es.find(e => e.key === 'log.impactAvertedSelf' || e.key === 'log.impactAverted');
+    hit = es.find(e => e.key === 'log.meteorImpact');
+  }
+  assert(saved && !hit, 'Caught in time: the impact is averted');
+  assert(colony.owner === me.id && colony.pop > 0 && !(colony.burning > 0), 'The colony lives on');
+  assert(oreOf(guard.ships).ore > 0, 'And the ore is aboard');
+}
+
+// 15) The AI defends its colonies: a transporter in the colony's orbit, and
+// it goes for the meteor before the impact
+{
+  let saved = 0, struck = 0;
+  for (const seed of [3, 8, 21]) {
+    const g = createGame('AI rescue');
+    Object.assign(g.settings, { seed, turnTimer: 0, maxTurns: 0 });
+    for (let i = 0; i < 2; i++) addPlayer(g, { isBot: true });
+    startGame(g);
+    g.meteors = [];
+    const bot = g.players[0];
+    const home = g.galaxy.planets[bot.homeworld];
+    const colony = g.galaxy.planets.filter(p => !p.owner && planetCapacity(p) >= 2)
+      .sort((a, b) => dist(a, home) - dist(b, home))[2];
+    colony.owner = bot.id; colony.pop = 8;
+    const m = threatMeteor(g, undefined, { planet: colony, turns: 12 });
+    if (!m) continue;
+    for (let t = 0; t < 14 && meteorsOf(g).includes(m); t++) {
+      for (const b of g.players.filter(p => p.alive)) runBot(g, b);
+      for (const e of resolveTurn(g)) {
+        if (e.key?.startsWith('log.impactAverted')) saved++;
+        if (e.key === 'log.meteorImpact') struck++;
+      }
+    }
+  }
+  console.log(`AI rescue: ${saved} colonies saved, ${struck} struck.`);
+  assert(saved >= 2, `The AI should save its colony most of the time (${saved} of 3)`);
+}
+
+// 16) The AI clears out of an orbit that is struck next turn - even the
+// world it guards
+{
+  const g = createGame('AI evacuates');
+  Object.assign(g.settings, { seed: 5, turnTimer: 0, maxTurns: 0 });
+  for (let i = 0; i < 2; i++) addPlayer(g, { isBot: true });
+  startGame(g);
+  g.meteors = [];
+  const bot = g.players[0];
+  const home = g.galaxy.planets[bot.homeworld];
+  const colony = g.galaxy.planets.filter(p => !p.owner && planetCapacity(p) >= 2)
+    .sort((a, b) => dist(a, home) - dist(b, home))[1];
+  colony.owner = bot.id; colony.pop = 8;
+  const guard = newFleet(g, bot.id, colony);
+  for (let i = 0; i < 3; i++) addShip(g, guard, 'fighter', bot.tech);
+  const m = threatMeteor(g, undefined, { planet: colony, turns: 1 });
+  assert(m && m.life === 1, 'A meteor striking next turn: ' + m?.life);
+  // The colony is the world it guards - left to itself, the fleet would hold out there
+  memory(g, bot).guard = { id: colony.id, until: g.turn + 6 };
+  runBot(g, bot);
+  const to = bot.orders.moves[guard.id];
+  assert(to != null && to !== colony.id && g.galaxy.planets[to].owner === bot.id, 'The AI sends the fleet to another own world: ' + to);
+  const es = resolveTurn(g);
+  assert(es.some(e => e.key === 'log.meteorImpact'), 'The meteor strikes');
+  assert(g.fleets.includes(guard) && guard.ships.length === 3, 'The fleet got away');
 }
 
 // 12) The AI catches meteors and brings the ore home

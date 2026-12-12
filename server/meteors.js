@@ -13,6 +13,12 @@
 // and the meteor is gone. The ore counts as metal only
 // once the transporter reaches an own world - shot down on the way, it is
 // lost (combat.js).
+//
+// Collision course (METEOR.impact): now and then one is aimed straight at a
+// colony. Its owner sees it at once, wherever it is - red alert - and has
+// some ten turns to catch it. If nobody does, it wipes the colony out: no
+// population, no satellites, no station, no fleet in its orbit, and the world burns for a while,
+// so that nobody can settle it. The ore stays in the crater.
 import { METEOR, SHIP_DEFS, dist, holeZone, blocked, meteorAt, meteorMeet, oreOf, shipStats, supplyDistance } from '../shared/rules.js';
 import { makeRng } from './galaxy.js';
 import { teamOf } from './game/diplomacy.js';
@@ -44,11 +50,23 @@ export function nearestWorld(game, point) {
 
 /** Does this empire (with its allies) see the meteor? */
 export function seesMeteor(game, playerId, m, eyes = null) {
+  // Whose world it is aimed at sees it coming, wherever it is.
+  if (threatens(game, playerId, m)) return true;
   if (fogOn(game)) return covered(eyes || eyesOf(game, playerId), m);
   const team = teamOf(game, playerId);
   return game.galaxy.planets.some(q => team.includes(q.owner) && dist(q, m) < SIGHT.world)
     || game.fleets.some(g => team.includes(g.owner) && g.ships.length && dist(g, m) < SIGHT.fleet);
 }
+
+/** Is the meteor on a collision course with a world of this empire or its allies? */
+export function threatens(game, playerId, m) {
+  if (m.impact == null) return false;
+  const target = planetById(game, m.impact);
+  return !!target?.owner && teamOf(game, playerId).includes(target.owner);
+}
+
+/** The meteor on a collision course right now, if any. */
+const threatOf = game => meteorsOf(game).find(m => m.impact != null && m.metal > 0) || null;
 
 /** The meteors an empire sees right now - for the AI, by the same rules as the map. */
 export function meteorsSeen(game, playerId) {
@@ -193,6 +211,11 @@ function courseFor(game, rng, target) {
  */
 export function spawnMeteor(game) {
   const rng = rngOf(game);
+  const I = METEOR.impact;
+  if (game.turn >= I.firstTurn && !threatOf(game) && rng() < I.chance) {
+    const m = threatMeteor(game, rng);
+    if (m) return m;
+  }
   const target = nextTarget(game, rng);
   const course = target && courseFor(game, rng, target);
   if (course) {
@@ -200,6 +223,81 @@ export function spawnMeteor(game) {
     return make(game, rng, course.from, course.dir, speed, oreFor(game, rng));
   }
   return randomMeteor(game, rng);
+}
+
+/**
+ * The colonies a meteor may be aimed at: inhabited, not a homeworld, of an
+ * empire that has at least one more inhabited world - a meteor must not
+ * throw anybody out of the game.
+ */
+function threatTargets(game) {
+  const out = [];
+  for (const p of game.players) {
+    if (!p.alive) continue;
+    const homes = homesOf(game, p);
+    if (homes.length < 2) continue;
+    const colonies = homes.filter(q => !q.isHomeworld && q.id !== p.homeworld);
+    if (colonies.length) out.push({ player: p, colonies });
+  }
+  return out;
+}
+
+/**
+ * A meteor on a collision course with a colony: of the empire threatened
+ * the least so far (p.meteorThreats), straight at one of its colonies, in
+ * from beyond the edge so that it hits in METEOR.impact.turns - a whole
+ * number of turns, so it reaches the world exactly at the end of one. Not
+ * through the black hole. Null if nothing fits.
+ */
+export function threatMeteor(game, rng = rngOf(game), forced = null) {
+  let world = forced?.planet || null;
+  let owner = world ? playerById(game, world.owner) : null;
+  if (!world) {
+    const cands = threatTargets(game);
+    if (!cands.length) return null;
+    const least = Math.min(...cands.map(c => c.player.meteorThreats || 0));
+    const due = cands.filter(c => (c.player.meteorThreats || 0) === least);
+    const pick = due[Math.floor(rng() * due.length)];
+    owner = pick.player;
+    world = pick.colonies[Math.floor(rng() * pick.colonies.length)];
+  }
+  const [t0, t1] = forced?.turns ? [forced.turns, forced.turns] : METEOR.impact.turns;
+  const [v0, v1] = METEOR.speed;
+  const b = box(game.galaxy);
+  const zone = holeZone(game.galaxy);
+  const space = (game.galaxy.maxZ || 0) > (game.galaxy.minZ || 0);
+  const aim = { x: world.x, y: world.y, z: world.z || 0 };
+  let best = null;
+  for (let i = 0; i < 24; i++) {
+    const a = rng() * Math.PI * 2;
+    const dz = space ? (rng() - 0.5) * 0.3 : 0;
+    const len = Math.hypot(1, dz);
+    const dir = { x: Math.cos(a) / len, y: Math.sin(a) / len, z: dz / len };
+    let back = Infinity;
+    for (const [p, d, lo, hi] of [[aim.x, dir.x, b.x0, b.x1], [aim.y, dir.y, b.y0, b.y1], [aim.z, dir.z, b.z0, b.z1]]) {
+      if (Math.abs(d) < 1e-9) continue;
+      back = Math.min(back, (p - (d > 0 ? lo : hi)) / d);
+    }
+    if (!isFinite(back) || back <= 0) continue;
+    // Forced (dev mode): closer in if the edge is too far for the turns asked.
+    if (forced?.turns) back = Math.min(back, forced.turns * (v0 + v1) / 2);
+    const from = { x: aim.x - dir.x * back, y: aim.y - dir.y * back, z: aim.z - dir.z * back };
+    if (zone && blocked(from, aim, zone)) continue;
+    // Whole turns, at a speed meteors fly.
+    const want = t0 + rng() * (t1 - t0);
+    let n = Math.round(want);
+    n = Math.max(n, Math.ceil(back / v1));
+    if (n > t1 * 2) continue;
+    if (back / n < v0 && !forced) continue;
+    if (n < t0 && !forced) continue;
+    const score = Math.abs(n - want) + rng() * 0.5;
+    if (!best || score < best.score) best = { from, dir, n, speed: back / n, score };
+  }
+  if (!best) return null;
+  const m = make(game, rng, best.from, best.dir, best.speed, oreFor(game, rng));
+  m.life = best.n; m.hole = false; m.impact = world.id;
+  if (owner) owner.meteorThreats = (owner.meteorThreats || 0) + 1;
+  return m;
 }
 
 function randomMeteor(game, rng) {
@@ -231,6 +329,7 @@ function randomMeteor(game, rng) {
  * come in.
  */
 export function meteorTurn(game, entries) {
+  burnDown(game, entries);
   const keep = [];
   for (const m of meteorsOf(game)) {
     if (m.metal <= 0) { forget(game, m); continue; }
@@ -238,7 +337,9 @@ export function meteorTurn(game, entries) {
     m.x = next.x; m.y = next.y; m.z = next.z;
     m.age++;
     if (m.age < m.life) { keep.push(m); continue; }
-    if (m.hole) {
+    if (m.impact != null) {
+      impact(game, m, entries);
+    } else if (m.hole) {
       const eyes = game.players.filter(p => p.alive && p.seenMeteors?.has(m.id) && seesMeteor(game, p.id, m)).map(p => p.id);
       const bh = game.galaxy.blackHole;
       if (eyes.length) entries.push({ type: 'meteor', playerIds: eyes, planetId: null,
@@ -250,7 +351,89 @@ export function meteorTurn(game, entries) {
   if (game.turn < METEOR.firstTurn) return;
   const n = game.players.filter(p => p.alive).length;
   if (keep.length >= METEOR.max(n)) return;
-  if (rngOf(game)() < METEOR.chance(n)) spawnMeteor(game);
+  if (rngOf(game)() < METEOR.chance(n)) {
+    const m = spawnMeteor(game);
+    if (m?.impact != null) alarm(game, m, entries);
+  }
+}
+
+/**
+ * Red alert: the owner of the world a meteor is aimed at (and its allies)
+ * learns of it the moment it comes in - where it hits and in how many turns.
+ */
+export function alarm(game, m, entries) {
+  const target = planetById(game, m.impact);
+  if (!target?.owner) return;
+  for (const p of game.players) {
+    if (!p.alive || !threatens(game, p.id, m)) continue;
+    (p.seenMeteors || (p.seenMeteors = new Set())).add(m.id);
+    entries?.push({ type: 'alarm', playerIds: [p.id], private: p.id, planetId: target.id, meteor: m.id,
+      key: 'log.meteorThreat', params: { planet: target.name, n: turnsLeft(m), count: turnsLeft(m), metal: Math.round(m.metal) } });
+  }
+}
+
+/**
+ * The meteor hits its world: whoever lived there is gone - no population,
+ * no satellites, no station - and the world burns for METEOR.impact.burn
+ * turns, so that nobody can settle it. Fleets in orbit are spared. The ore
+ * it carried stays in the crater: the world's reserve grows by it.
+ */
+function impact(game, m, entries) {
+  const planet = planetById(game, m.impact);
+  if (!planet) return;
+  const old = planet.owner ? playerById(game, planet.owner) : null;
+  const lost = Math.round((planet.pop || 0) * 10) / 10;
+  planet.owner = null;
+  planet.pop = 0;
+  planet.terraBudget = 0;
+  planet.terraSpent = 0;
+  planet.defenses = [];
+  planet.station = null;
+  planet.burning = METEOR.impact.burn;
+  planet.burnedFrom = old?.id ?? null;
+  planet.metalReserve = Math.round((planet.metalReserve || 0) + m.metal);
+  // Whatever is in orbit goes down with it - ships, cargo, ore, anyone's.
+  // Fleets that left this turn got away; the battle after this finds none.
+  const wrecked = new Map();           // player id -> ships lost
+  for (const f of game.fleets) {
+    if (f.at !== planet.id || !f.ships.length) continue;
+    const p = playerById(game, f.owner);
+    if (p) {
+      p.stats.losses += f.ships.length;
+      wrecked.set(p.id, (wrecked.get(p.id) || 0) + f.ships.length);
+    }
+    f.ships = [];
+  }
+  const eyes = new Set(game.players.filter(p => p.alive && p.seenMeteors?.has(m.id)).map(p => p.id));
+  if (old) eyes.add(old.id);
+  for (const id of wrecked.keys()) eyes.add(id);
+  // Whoever saw it hit knows the world is empty now - not an old memory of it.
+  for (const id of eyes) {
+    const k = playerById(game, id)?.knowledge?.[planet.id];
+    if (k) Object.assign(k, { owner: null, pop: 0, defenses: 0, station: null, turn: game.turn });
+  }
+  if (eyes.size) entries.push({ type: 'impact', playerIds: [...eyes], planetId: planet.id,
+    key: old ? 'log.meteorImpact' : 'log.meteorImpactFree',
+    params: { planet: planet.name, player: old?.name ?? null, pop: lost, n: METEOR.impact.burn, count: METEOR.impact.burn } });
+  for (const [id, n] of wrecked) entries.push({ type: 'impact', playerIds: [id], private: id, planetId: planet.id,
+    key: 'log.impactFleets', params: { planet: planet.name, n, count: n } });
+}
+
+/**
+ * Burning worlds burn down, a turn at a time. When the fire is out, whoever
+ * lived there hears it can be settled again.
+ */
+function burnDown(game, entries) {
+  for (const planet of game.galaxy.planets) {
+    if (!(planet.burning > 0)) continue;
+    planet.burning--;
+    if (planet.burning > 0) continue;
+    delete planet.burning;
+    const was = planet.burnedFrom != null ? playerById(game, planet.burnedFrom) : null;
+    delete planet.burnedFrom;
+    if (was?.alive) entries.push({ type: 'meteor', playerIds: [was.id], private: was.id, planetId: planet.id,
+      key: 'log.burnedOut', params: { planet: planet.name } });
+  }
 }
 
 /** A meteor gone: nobody needs to remember having seen it. */
@@ -289,6 +472,8 @@ export function spotMeteors(game, entries) {
     for (const m of meteorsOf(game)) {
       if (seen.has(m.id) || !seesMeteor(game, p.id, m, eyes)) continue;
       seen.add(m.id);
+      // The threatened heard of it already - red alert (alarm).
+      if (threatens(game, p.id, m)) continue;
       const near = nearestWorld(game, m);
       entries?.push({ type: 'meteor', playerIds: [p.id], private: p.id, planetId: near?.id ?? null,
         key: 'log.meteorSpotted', params: { near: near?.name ?? '?', metal: Math.round(m.metal) },
@@ -337,6 +522,14 @@ export function resolveCatches(game, catches, entries) {
     m.metal = 0;
     entries.push({ type: 'meteor', playerIds: [owner.id], private: owner.id, planetId: at,
       key: 'log.meteorCaught', params: { near: near?.name ?? '?', metal: got } });
+    // Caught on its collision course: the world it was aimed at is safe.
+    const target = m.impact != null ? planetById(game, m.impact) : null;
+    if (target?.owner) {
+      const safe = game.players.filter(p => p.alive && threatens(game, p.id, m)).map(p => p.id);
+      if (safe.length) entries.push({ type: 'averted', playerIds: safe, planetId: target.id,
+        key: safe.includes(owner.id) && safe.length === 1 ? 'log.impactAvertedSelf' : 'log.impactAverted',
+        params: { planet: target.name, player: owner.name } });
+    }
   }
 }
 
@@ -374,7 +567,8 @@ export function meteorView(game, player, eyes = null) {
     .map(m => ({
       id: m.id, x: Math.round(m.x), y: Math.round(m.y), z: Math.round(m.z || 0),
       vx: r1(m.vx), vy: r1(m.vy), vz: r1(m.vz || 0),
-      metal: Math.round(m.metal), total: m.total, left: turnsLeft(m), seed: m.seed
+      metal: Math.round(m.metal), total: m.total, left: turnsLeft(m), seed: m.seed,
+      ...(m.impact != null ? { impact: m.impact } : {})
     }));
 }
 
@@ -401,4 +595,23 @@ export function devMeteor(game, player, planetId) {
   const m = make(game, rng, from, dir, speed, oreFor(game, rng));
   spotMeteors(game, null);
   return !!m;
+}
+
+/**
+ * Dev mode: a meteor on a collision course with the selected world
+ * (otherwise a colony of the player, else the homeworld) - it hits in five
+ * turns. Red alert as in a real game.
+ * @returns {boolean} whether one came
+ */
+export function devImpact(game, player, planetId, entries = null) {
+  let planet = planetId != null ? planetById(game, planetId) : null;
+  if (!planet && player) {
+    planet = game.galaxy.planets.find(q => q.owner === player.id && q.pop > 0.5 && q.id !== player.homeworld)
+      || planetById(game, player.homeworld);
+  }
+  if (!planet) return false;
+  const m = threatMeteor(game, rngOf(game), { planet, turns: 5 });
+  if (!m) return false;
+  alarm(game, m, entries);
+  return true;
 }

@@ -27,7 +27,7 @@ server/
   wormholes.js       Wormholes: opening, sight, jump, collapse, dev-mode aids
   aliens.js          Aliens: rifts, raids, overrunning planets, leaving, dev-mode aid
   spoils.js          Spoils of a carrier shot down: insight, trophy, wreck and its salvage, dev-mode aid
-  meteors.js         Meteors: coming in, flight, sight, catches by transporters, unloading the ore, dev-mode aid
+  meteors.js         Meteors: coming in, flight, sight, catches by transporters, unloading the ore, collision course and impact, dev-mode aid
   shipnames.js       Names for the destroyers: historical ships and a few from films and series
   bot.js             AI opponents with personalities; play by the same rules
   auth.js            Access: sessions, sign-in, password change, gate
@@ -48,7 +48,7 @@ client/
   js/render/         planets.js, ships.js (map), shipshd.js (data sheet, battle), ships3d.js (data sheet in space),
                      map.js (flat), space.js (spatial), courses.js (course lines, orbit slots), fx.js, battlefx.js
   js/ui/             lobby.js, hud.js (all panels incl. the budget), select.js (select lists),
-                     dialog.js (windows), avatar.js, battle.js, shipinfo.js, split.js (splitting a fleet), viewport.js,
+                     dialog.js (windows), avatar.js, battle.js, shipinfo.js, split.js (splitting a fleet), viewport.js, redalert.js (red alert for a meteor on collision course),
                      admin.js (admin panel on the start screen), friends.js (friends next to the start menu), announce.js (admin banners), password.js (change password), delete.js (delete your own account),
                      scene.js (starry sky and fade between sign-in and start menu),
                      range.js (sliders: fills the track up to the thumb)

@@ -1,7 +1,7 @@
 // Dev mode: testing aids in a running game, announced to everyone in it.
 import { authEnabled } from '../auth.js';
 import { devAliens } from '../aliens.js';
-import { devMeteor } from '../meteors.js';
+import { devMeteor, devImpact } from '../meteors.js';
 import { devWreck } from '../spoils.js';
 import { devDestroyer, devStation, devFighters } from '../game/shipyard.js';
 import { pushLog } from '../game/log.js';
@@ -79,6 +79,17 @@ export const devHandlers = {
         return send(ws, { t: 'notice', key: 'dev.nothing' });
       }
       console.log(`Dev: ${c.account ?? 'guest'} - meteor in game ${game.id}`);
+    } else if (action === 'impact') {
+      // A meteor on a collision course with the selected world (otherwise a
+      // colony of the player): it hits in five turns - red alert included.
+      const entries = [];
+      if (!devImpact(game, me || null, Number.isInteger(msg.planetId) ? msg.planetId : null, entries)) {
+        return send(ws, { t: 'notice', key: 'dev.nothing' });
+      }
+      const last = game.log[game.log.length - 1];
+      if (last && last.turn === game.turn) last.entries.push(...entries);
+      else pushLog(game, entries);
+      console.log(`Dev: ${c.account ?? 'guest'} - impact in game ${game.id}`);
     } else {
       if (!devWormholes(game, me || null, action, at)) return send(ws, { t: 'notice', key: 'dev.nothing' });
       console.log(`Dev: ${c.account ?? 'guest'} - wormholes ${action} in game ${game.id}`);

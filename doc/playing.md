@@ -324,6 +324,34 @@ the radio – once per meteor.
 
 The AI colonies catch meteors too, with a transporter of their own.
 
+### Collision course
+
+From turn 25 on, now and then a meteor is aimed straight at a colony. Never at
+a homeworld, never at a colony's only planet, never two at once – and in turn,
+like the fair shares above: whoever has been threatened the least is next.
+
+- **Red alert:** the moment it comes in, you know – wherever it is, even in
+  the fog of war. A red banner at the top names the planet and the turns to
+  the impact (*Show* brings the meteor into view), the edges of the screen
+  pulse red, the alarm sounds and your crew calls it over the radio. On the
+  map its course runs in red right down to the planet, which wears a target
+  ring with the countdown. In the last two turns everything pulses faster.
+- **Time to act:** the impact comes some 10–14 turns after it appears. Catch
+  it like any other meteor – a transporter in the planet's orbit is enough,
+  it meets the meteor on its last stretch. Anyone may catch it, a neighbour
+  too; then you read who saved your colony.
+- **Not caught:** the impact wipes the colony out – no population, no
+  satellites, no station – and every fleet in orbit goes down with it, whoever
+  it belongs to. Get your ships out in time. The planet **burns for
+  10 turns**: charred, cracked with glowing lava, smoke drifting off. As long
+  as it burns, nobody can settle it; colony ships wait in orbit. The ore the
+  meteor carried stays in the crater – the planet's metal reserve grows by it.
+  When the fire is out, you hear that it can be settled again.
+
+The AI colonies defend themselves: threatened, they build a transporter in
+the planet's orbit and send it after the meteor. If that fails, they pull
+their fleets out before the impact.
+
 ## Aliens
 
 Now and then aliens appear: an **alien carrier** and several **alien

@@ -1,10 +1,10 @@
 // The panel of a selected meteor: how much ore, how fast, how long it is
 // still on the map, who is after it - and the button that sends the last
 // own fleet to catch it. Whoever catches it takes all of it.
-import { holeZone, meteorMeet, oreOf } from '../../../shared/rules.js';
+import { holeZone, meteorMeet, oreOf, METEOR } from '../../../shared/rules.js';
 import { t } from '../../i18n.js';
 import { nearestPlanet } from '../../render/courses.js';
-import { METEOR_COLOR } from '../../render/meteors.js';
+import { METEOR_COLOR, THREAT_COLOR } from '../../render/meteors.js';
 import { shipIcon } from '../../render/ships.js';
 import { escapeHtml } from './format.js';
 
@@ -15,15 +15,19 @@ export const meteorMethods = {
     const near = nearestPlanet(v, m);
     const speed = Math.round(Math.hypot(m.vx, m.vy, m.vz || 0));
     const bound = v.fleets.filter(f => f.catch === m.id);
+    // On a collision course: which world it hits, when, and what then happens.
+    const target = m.impact != null ? v.planets[m.impact] : null;
     box.innerHTML = `
       <div class="sel-head"><div>
-        <div class="sel-title" style="color:${METEOR_COLOR}">${t('meteor.name')}</div>
-        <div class="sel-sub">${near ? t('meteor.near', { planet: escapeHtml(near.name) }) : ''}</div>
+        <div class="sel-title" style="color:${target ? THREAT_COLOR : METEOR_COLOR}">${t('meteor.name')}</div>
+        <div class="sel-sub">${target ? `<span style="color:${THREAT_COLOR};font-weight:600">${t('meteor.collision', { planet: escapeHtml(target.name) })}</span>`
+          : near ? t('meteor.near', { planet: escapeHtml(near.name) }) : ''}</div>
       </div></div>
+      ${target ? `<p class="hint-line danger-line">⚠ ${t('meteor.impactIn', { n: m.left, count: m.left })}. ${t('meteor.collisionHint', { planet: escapeHtml(target.name), n: METEOR.impact.burn, count: METEOR.impact.burn })}</p>` : ''}
       <div class="statgrid cols3">
         <div class="stat"><div class="k">${t('meteor.oreShort')}</div><div class="v">${m.metal}</div></div>
         <div class="stat"><div class="k">${t('fleet.speed')}</div><div class="v">${speed} ${t('unit.lyPerTurn')}</div></div>
-        <div class="stat"><div class="k">${t('meteor.leftShort')}</div><div class="v">${t('word.turns', { n: m.left, count: m.left })}</div></div>
+        <div class="stat"><div class="k">${t('meteor.leftShort')}</div><div class="v"${target ? ` style="color:${THREAT_COLOR}"` : ''}>${t('word.turns', { n: m.left, count: m.left })}</div></div>
       </div>
       <p class="hint-line">${t('meteor.hint')}</p>
       ${bound.length && near ? `<div class="sec"><h4>${t('meteor.bound')}</h4>${bound.map(f => this.fleetRow(f, near)).join('')}</div>` : ''}

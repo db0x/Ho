@@ -6,7 +6,7 @@ import { fleetStats } from '../game/fleets.js';
 import { planetById } from '../game/game.js';
 import { seesFleet } from '../game/intel.js';
 import { wrecksSeen } from '../spoils.js';
-import { meteorsSeen, meteorIntercept } from '../meteors.js';
+import { meteorsSeen, meteorIntercept, threatens, turnsLeft } from '../meteors.js';
 import { canReach, underway } from '../game/movement.js';
 import { setOrders } from '../game/orders.js';
 import { friendly } from './diplomacy.js';
@@ -80,8 +80,12 @@ export function meteorErrands(s) {
   const meteors = meteorsSeen(game, bot.id);
   if (!meteors.length) return;
   const taken = new Set(haulers.filter(f => f.catch).map(f => f.catch));
+  // A meteor on a collision course with an own colony comes first - and any
+  // hauler that can still meet it in time goes, however far.
+  const danger = (m) => threatens(game, bot.id, m);
   for (const f of haulers) {
-    if (underway(f) || s.salvaging.has(f.id) || f.at == null || s.threatened?.has(f.at)) continue;
+    const urgent = meteors.some(m => danger(m) && !taken.has(m.id));
+    if (underway(f) || s.salvaging.has(f.id) || f.at == null || (s.threatened?.has(f.at) && !urgent)) continue;
     if (cargoOf(f.ships).used > 0 || f.ships.some(x => x.colonists > 0)) continue;
     const speed = fleetStats(f).speed;
     if (speed <= 0) continue;
@@ -92,13 +96,38 @@ export function meteorErrands(s) {
       const aim = meteorIntercept(game, f, m, speed, zone);
       if (!aim) continue;
       const turns = travelDistance(from, aim, zone) / speed;
-      if (turns > METEOR_TURNS || !canReach(game, f, aim).ok) continue;
-      const score = m.metal / (turns + 1);
+      if ((turns > METEOR_TURNS && !danger(m)) || !canReach(game, f, aim).ok) continue;
+      const score = m.metal / (turns + 1) * (danger(m) ? 100 : 1);
       if (!best || score > best.score) best = { m, score };
     }
     if (!best) continue;
     setOrders(game, bot, { move: { fleetId: f.id, meteor: best.m.id } });
     if (f.catch === best.m.id) { taken.add(best.m.id); s.salvaging.add(f.id); }
+  }
+}
+
+/**
+ * A meteor strikes next turn and nobody caught it: every own fleet in that
+ * orbit - or about to arrive there - clears out to the nearest own world it
+ * can reach, otherwise it goes down with the colony. Not one that is on its
+ * way to catch a meteor. The fleets sent go into s.salvaging - nothing else
+ * gives them a course this move.
+ */
+export function evacuate(s) {
+  const { game, bot, zone } = s;
+  const doomed = new Set(meteorsSeen(game, bot.id).filter(m => m.impact != null && turnsLeft(m) <= 1).map(m => m.impact));
+  if (!doomed.size) return;
+  s.salvaging ||= new Set();
+  const havens = s.mine.filter(p => !doomed.has(p.id));
+  for (const f of game.fleets) {
+    if (f.owner !== bot.id || !f.ships.length || f.catch || f.hole) continue;
+    if (!doomed.has(f.at) && !doomed.has(f.dest)) continue;
+    if (fleetStats(f).speed <= 0) continue;
+    const here = f.at != null ? planetById(game, f.at) : f;
+    const haven = reachable(game, f, havens, p => -travelDistance(here, p, zone));
+    if (!haven) continue;
+    setOrders(game, bot, { move: { fleetId: f.id, planetId: haven.id } });
+    s.salvaging.add(f.id);
   }
 }
 

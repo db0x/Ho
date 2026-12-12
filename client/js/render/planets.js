@@ -287,6 +287,150 @@ export function blitPlanet(ctx, sp, x, y, r) {
   ctx.drawImage(sp.canvas, x - sp.cx * k, y - sp.cy * k, sp.canvas.width * k, sp.canvas.height * k);
 }
 
+// ------------------------------------------------------------ Burning
+// A world hit by a meteor (server/meteors.js impact) burns for some turns:
+// the surface charred black, cracks of glowing lava across it, fires that
+// flicker, a hot glow around the rim and smoke drifting off. The fresher
+// the impact, the fiercer; towards the end only embers are left.
+
+const burnCache = new SpriteCache(6e6);
+
+/**
+ * The still part of it, per world and size: char over the sphere, lava
+ * cracks branching across, fire fields. Cached - only the flicker moves.
+ */
+function burnSprite(planet, r) {
+  const R = radiusStep(r);
+  const key = `${planet.id}|${R}`;
+  let sp = burnCache.get(key);
+  if (sp) return sp;
+  const pad = Math.ceil(R * 0.1) + 2;
+  const size = R * 2 + pad * 2;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const c = cv.getContext('2d');
+  const cx = size / 2, cy = size / 2;
+  const rnd = rngFrom(planet.id * 977 + 13);
+  c.save();
+  c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.clip();
+  // Char: dark over everything, a little lighter towards the lit side.
+  const ch = c.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R * 1.05);
+  ch.addColorStop(0, 'rgba(70,40,28,.78)');
+  ch.addColorStop(0.6, 'rgba(32,16,12,.86)');
+  ch.addColorStop(1, 'rgba(10,4,4,.94)');
+  c.fillStyle = ch;
+  c.fillRect(0, 0, size, size);
+  // Crater where it struck, with a glowing floor.
+  const ca = rnd() * Math.PI * 2, cd = rnd() * R * 0.35;
+  const kx = cx + Math.cos(ca) * cd, ky = cy + Math.sin(ca) * cd, kr = R * (0.22 + rnd() * 0.08);
+  const kg = c.createRadialGradient(kx, ky, 0, kx, ky, kr * 1.6);
+  kg.addColorStop(0, 'rgba(255,230,160,.95)');
+  kg.addColorStop(0.35, 'rgba(255,120,30,.85)');
+  kg.addColorStop(0.7, 'rgba(120,30,10,.6)');
+  kg.addColorStop(1, 'rgba(40,10,5,0)');
+  c.fillStyle = kg;
+  c.beginPath(); c.arc(kx, ky, kr * 1.6, 0, Math.PI * 2); c.fill();
+  // Lava cracks running out from the crater, branching.
+  const crack = (x, y, a, len, w, depth) => {
+    const pts = [[x, y]];
+    let px = x, py = y, pa = a;
+    const steps = 5 + Math.floor(rnd() * 4);
+    for (let i = 0; i < steps; i++) {
+      pa += (rnd() - 0.5) * 0.9;
+      px += Math.cos(pa) * len / steps; py += Math.sin(pa) * len / steps;
+      pts.push([px, py]);
+      if (depth > 0 && rnd() < 0.28) crack(px, py, pa + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.6), len * 0.5, w * 0.6, depth - 1);
+    }
+    for (const [lw, col] of [[w * 3.2, 'rgba(255,90,20,.25)'], [w * 1.6, 'rgba(255,120,30,.75)'], [w * 0.6, 'rgba(255,225,150,.95)']]) {
+      c.strokeStyle = col; c.lineWidth = Math.max(0.5, lw); c.lineCap = 'round'; c.lineJoin = 'round';
+      c.beginPath();
+      pts.forEach(([qx, qy], i) => c[i ? 'lineTo' : 'moveTo'](qx, qy));
+      c.stroke();
+    }
+  };
+  const n = 6 + Math.floor(rnd() * 3);
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2 + rnd() * 0.6;
+    crack(kx + Math.cos(a) * kr * 0.7, ky + Math.sin(a) * kr * 0.7, a, R * (0.7 + rnd() * 0.6), Math.max(0.6, R * 0.035), 2);
+  }
+  // Fire fields scattered over the rest.
+  for (let i = 0; i < 9; i++) {
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * R * 0.9;
+    const fx = cx + Math.cos(a) * d, fy = cy + Math.sin(a) * d, fr = R * (0.06 + rnd() * 0.1);
+    const fg = c.createRadialGradient(fx, fy, 0, fx, fy, fr);
+    fg.addColorStop(0, 'rgba(255,200,90,.9)');
+    fg.addColorStop(1, 'rgba(255,80,20,0)');
+    c.fillStyle = fg;
+    c.beginPath(); c.arc(fx, fy, fr, 0, Math.PI * 2); c.fill();
+  }
+  // The night side stays dark - light from the upper left, as on every world.
+  const night = c.createRadialGradient(cx - R * 0.4, cy - R * 0.45, R * 0.4, cx, cy, R * 1.1);
+  night.addColorStop(0, 'rgba(0,0,0,0)');
+  night.addColorStop(1, 'rgba(0,0,0,.45)');
+  c.fillStyle = night;
+  c.fillRect(0, 0, size, size);
+  c.restore();
+  sp = { canvas: cv, r: R, cx, cy };
+  burnCache.set(key, sp);
+  return sp;
+}
+
+/**
+ * Fire over a burning world at x/y, radius r on screen. `time` in seconds
+ * drives the flicker; turns left (planet.burning) how fierce it still is.
+ */
+export function drawBurning(ctx, planet, x, y, r, time = performance.now() / 1000) {
+  const left = planet.burning || 0;
+  if (left <= 0) return;
+  const heat = Math.min(1, 0.35 + left / 10 * 0.65);
+  const seed = (planet.id || 0) * 1.7;
+  const flick = 0.82 + 0.1 * Math.sin(time * 7.3 + seed) + 0.08 * Math.sin(time * 13.1 + seed * 2);
+  ctx.save();
+  // Glow around it: the fires light up the space nearby.
+  const gr = r * (1.9 + 0.5 * heat) + 6;
+  const g = ctx.createRadialGradient(x, y, r * 0.8, x, y, gr);
+  g.addColorStop(0, `rgba(255,120,40,${(0.45 * heat * flick).toFixed(3)})`);
+  g.addColorStop(0.5, `rgba(255,70,20,${(0.18 * heat * flick).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(255,50,10,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, gr, 0, Math.PI * 2); ctx.fill();
+  if (r < 5) { ctx.restore(); return; }
+  // Char and lava over the sphere.
+  const sp = burnSprite(planet, r);
+  const k = r / sp.r;
+  ctx.globalAlpha *= 0.7 + 0.3 * heat;
+  ctx.drawImage(sp.canvas, x - sp.cx * k, y - sp.cy * k, sp.canvas.width * k, sp.canvas.height * k);
+  ctx.globalAlpha /= 0.7 + 0.3 * heat;
+  // Flicker: the lava pulses brighter and darker.
+  ctx.globalCompositeOperation = 'lighter';
+  const fl = ctx.createRadialGradient(x, y, 0, x, y, r);
+  fl.addColorStop(0, `rgba(255,110,30,${(0.12 * heat * (flick - 0.7) * 3).toFixed(3)})`);
+  fl.addColorStop(1, 'rgba(255,60,10,0)');
+  ctx.fillStyle = fl;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  // Hot rim: the atmosphere glowing.
+  ctx.strokeStyle = `rgba(255,140,60,${(0.55 * heat * flick).toFixed(3)})`;
+  ctx.lineWidth = Math.max(1, r * 0.06);
+  ctx.beginPath(); ctx.arc(x, y, r * 1.02, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalCompositeOperation = 'source-over';
+  // Smoke drifting off to the upper right, puff after puff.
+  if (r >= 9) {
+    for (let i = 0; i < 6; i++) {
+      const q = ((time * 0.18 + i / 6 + seed) % 1);
+      const sx = x + r * 0.2 + q * r * 1.6 + Math.sin(time + i * 2.1) * r * 0.08;
+      const sy = y - r * 0.4 - q * r * 1.9;
+      const sr = r * (0.18 + q * 0.55);
+      const a = (1 - q) * q * 4 * 0.22 * heat;
+      const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+      sg.addColorStop(0, `rgba(60,48,44,${a.toFixed(3)})`);
+      sg.addColorStop(1, 'rgba(40,32,30,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 /**
  * Draws a planet including ownership ring, population and metal indicators.
  */
@@ -301,6 +445,7 @@ export function drawPlanet(ctx, planet, x, y, zoom, opts = {}) {
   }
 
   blitPlanet(ctx, planetSprite(planet, r), x, y, r);
+  if (planet.burning > 0) drawBurning(ctx, planet, x, y, r);
 
   // Ownership ring
   if (ownerColor) {
@@ -438,6 +583,7 @@ export function planetThumb(planet, size = 42, color = null) {
   const shielded = (planet.defenses || 0) >= SHIELD_MIN;
   const r = px * (shielded ? 0.27 : 0.34);
   blitPlanet(ctx, planetSprite({ ...planet, known: 'live' }, r), px / 2, px / 2, r);
+  if (planet.burning > 0) drawBurning(ctx, planet, px / 2, px / 2, r, 0);
   if (shielded) drawHexShield(ctx, px / 2, px / 2, px * 0.4, planet.id, 1, color);
   return cv;
 }

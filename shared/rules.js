@@ -350,7 +350,17 @@ export const METEOR = {
   near: 260,
   pass: [40, 110],
   catch: 14,             // how close a fleet has to come
-  horizon: 30            // turns ahead a meeting point is looked for
+  horizon: 30,           // turns ahead a meeting point is looked for
+  // Now and then one is on a collision course with a colony (server/meteors.js
+  // threatMeteor): never a homeworld, never an empire's only world, never two
+  // at once, and in turns with the empires as with the near passes. Not
+  // caught in time, it wipes the colony out, and the world burns.
+  impact: {
+    firstTurn: 25,       // none before this turn
+    chance: 0.15,        // share of new meteors aimed at a colony
+    turns: [10, 14],     // from coming in to the impact - time to catch it
+    burn: 10             // turns the world burns and cannot be settled
+  }
 };
 
 /** Ore a fleet carries, and how many ships it has that can take ore (`hold`). */
@@ -588,6 +598,8 @@ export function habitability(planet) {
 
 /** Maximum population in millions. */
 export function planetCapacity(planet) {
+  // Burning after a meteor impact (server/meteors.js): nobody can live there.
+  if (planet.burning > 0) return 0;
   const hab = habitability(planet);
   return Math.round((1.5 + 44 * Math.pow(hab, 1.25)) * (0.75 + 0.5 * planet.sizeFactor));
 }

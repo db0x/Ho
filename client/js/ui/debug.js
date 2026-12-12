@@ -168,6 +168,7 @@ export class DebugDialog {
       if (a === 'aliens') this.aliens();
       if (a === 'wreck') { this.app.send({ t: 'dev', action: 'wreck', planetId: this.selectedPlanet() }); this.toggle(false); }
       if (a === 'meteor') { this.app.send({ t: 'dev', action: 'meteor', planetId: this.selectedPlanet() }); this.toggle(false); }
+      if (a === 'impact') { this.app.send({ t: 'dev', action: 'impact', planetId: this.selectedPlanet() }); this.toggle(false); }
       if (a === 'fighterView') {
         openShipInfo('fighter', { tech: this.fighterTech(), color: this.app?.map?.view?.me?.color, types: ['fighter'] });
       }
@@ -244,8 +245,10 @@ export class DebugDialog {
       ${running ? `<h3>${t('meteor.plural')}</h3>
       <div class="debug-actions debug-dev">
         <button type="button" class="tiny" data-a="meteor">${t('dev.meteor')}</button>
+        <button type="button" class="tiny" data-a="impact">${t('dev.impact')}</button>
       </div>
-      <p class="muted small">${t('dev.meteorHint')}</p>` : ''}
+      <p class="muted small">${t('dev.meteorHint')}</p>
+      <p class="muted small">${t('dev.impactHint')}</p>` : ''}
       ${running && !this.app.map.view.spectator ? `<h3>${t('debug.radio')}</h3>
       <div class="debug-actions debug-dev">
         <button type="button" class="tiny" data-a="radioNamed">${t('dev.radioNamed')}</button>
