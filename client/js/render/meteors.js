@@ -186,9 +186,21 @@ export function drawMeteorCourse(ctx, m, toScreen, phase, { hot = false, max = 1
   ctx.restore();
 }
 
-/** Lines of the hover tooltip: ore, speed, how long it is still on the map. */
-export function meteorLines(m) {
+/**
+ * Lines of the hover tooltip: ore, speed, how long it is still on the map -
+ * or, on a collision course, which world it hits and when.
+ */
+export function meteorLines(m, target = null) {
   const speed = Math.round(Math.hypot(m.vx, m.vy, m.vz || 0));
+  if (m.impact != null) {
+    return [
+      [t('meteor.collision', { planet: target?.name ?? '?' }), '#ff6a5c'],
+      [t('meteor.impactIn', { n: m.left, count: m.left }), '#ff9a8c'],
+      [t('meteor.ore', { metal: m.metal }), '#ffd877'],
+      [t('meteor.speed', { speed }), '#d6deef'],
+      [t('meteor.catchHint'), METEOR_COLOR]
+    ];
+  }
   return [
     [t('meteor.ore', { metal: m.metal }), '#ffd877'],
     [t('meteor.speed', { speed }), '#d6deef'],
@@ -197,3 +209,183 @@ export function meteorLines(m) {
   ];
 }
 
+// ------------------------------------------------------- Collision course
+// A meteor aimed at a world (server/meteors.js threatMeteor): the course in
+// alarm red right down to the world, a red pulse around the rock, a target
+// ring with a countdown around the world - and, when it hits, a flash, a
+// shockwave and debris.
+
+/** The color of a collision course: alarm red. */
+export const THREAT_COLOR = '#ff3b30';
+
+/** Pulse 0..1, about once a second - in step everywhere on the screen. */
+const pulseAt = (t, speed = 5) => 0.5 + 0.5 * Math.sin(t * speed);
+
+/**
+ * The course of a meteor on a collision course: every turn of it up to the
+ * impact, as a red line that runs towards the world, a mark per turn.
+ */
+export function drawThreatCourse(ctx, m, toScreen, t) {
+  const turns = Math.max(0, m.left ?? 0);
+  const pts = [];
+  for (let k = 0; k <= turns; k++) {
+    const p = toScreen(meteorAt(m, k));
+    if (!p) break;
+    pts.push(p);
+  }
+  if (pts.length < 2) return;
+  ctx.save();
+  // A soft red glow under the line, then the dashed line running ahead.
+  ctx.strokeStyle = 'rgba(255,59,48,.18)';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
+  ctx.stroke();
+  ctx.strokeStyle = `rgba(255,80,64,${(0.65 + 0.3 * pulseAt(t)).toFixed(2)})`;
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([7, 5]);
+  ctx.lineDashOffset = -t * 22;
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // A tick across the course for every turn, so the turns can be counted.
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i - 1], [x, y] = pts[i];
+    const a = Math.atan2(y - y0, x - x0) + Math.PI / 2;
+    ctx.strokeStyle = 'rgba(255,120,100,.8)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4);
+    ctx.lineTo(x - Math.cos(a) * 4, y - Math.sin(a) * 4);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A red pulse around the rock itself: this one is dangerous. */
+export function drawThreatHalo(ctx, x, y, R, t) {
+  const k = pulseAt(t);
+  ctx.save();
+  const rr = R * 2.4 + 6 + k * 5;
+  const g = ctx.createRadialGradient(x, y, R, x, y, rr);
+  g.addColorStop(0, `rgba(255,59,48,${(0.25 + 0.2 * k).toFixed(2)})`);
+  g.addColorStop(1, 'rgba(255,59,48,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = `rgba(255,70,55,${(0.5 + 0.45 * k).toFixed(2)})`;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, R * 1.8 + 5 + k * 3, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * The world in its path: rings that close in on it like a target, corner
+ * marks, and a red badge counting the turns down to the impact.
+ * @param {number} r the world's radius on screen
+ * @param {number} n turns left until the impact
+ */
+export function drawImpactTarget(ctx, x, y, r, n, t) {
+  const k = pulseAt(t, 4);
+  ctx.save();
+  // Red wash over the world, stronger the closer the impact.
+  const urgency = Math.max(0.25, Math.min(1, 1.2 - n / 12));
+  const g = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 2.2 + 16);
+  g.addColorStop(0, `rgba(255,40,30,${(0.18 * urgency + 0.12 * k).toFixed(2)})`);
+  g.addColorStop(1, 'rgba(255,40,30,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r * 2.2 + 16, 0, Math.PI * 2); ctx.fill();
+  // Rings closing in, one after another.
+  for (let i = 0; i < 3; i++) {
+    const f = ((t * 0.7 + i / 3) % 1);
+    const rr = r + 6 + (1 - f) * (r * 1.6 + 26);
+    ctx.strokeStyle = `rgba(255,70,55,${(0.75 * f).toFixed(2)})`;
+    ctx.lineWidth = 1.2 + f;
+    ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Target marks at the four corners, turning slowly.
+  const rr = r + 9 + k * 2;
+  ctx.strokeStyle = `rgba(255,90,70,${(0.75 + 0.25 * k).toFixed(2)})`;
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + t * 0.4;
+    ctx.beginPath(); ctx.arc(x, y, rr, a - 0.32, a + 0.32); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * (rr + 2), y + Math.sin(a) * (rr + 2));
+    ctx.lineTo(x + Math.cos(a) * (rr + 8), y + Math.sin(a) * (rr + 8));
+    ctx.stroke();
+  }
+  // The countdown: a red badge above the world.
+  const text = `⚠ ${n}`;
+  ctx.font = '700 12px system-ui, sans-serif';
+  const w = ctx.measureText(text).width + 14, h = 19;
+  const bx = x - w / 2, by = y - rr - 16 - h;
+  ctx.fillStyle = `rgba(${Math.round(150 + 70 * k)},20,16,.92)`;
+  ctx.strokeStyle = 'rgba(255,170,150,.9)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(bx, by, w, h, 9); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, by + h / 2 + 0.5);
+  ctx.restore();
+}
+
+/** How long the impact plays on the map, in milliseconds. */
+export const IMPACT_MS = 3600;
+
+/**
+ * The impact at progress k (0..1): a white flash, a fireball swelling and
+ * fading, two shockwaves running out, glowing debris flying off.
+ * @param {number} r the world's radius on screen
+ */
+export function drawImpactFx(ctx, x, y, r, k, seed = 1) {
+  if (k < 0 || k > 1) return;
+  const rnd = rngOf(seed * 7919);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  // Flash: the whole neighbourhood lights up for a moment.
+  if (k < 0.25) {
+    const f = 1 - k / 0.25;
+    const R = r * 6 + 60;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, `rgba(255,255,240,${(0.95 * f).toFixed(2)})`);
+    g.addColorStop(0.3, `rgba(255,200,120,${(0.6 * f).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(255,120,40,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
+  }
+  // Fireball on the world.
+  const fb = Math.sin(Math.min(1, k / 0.7) * Math.PI);
+  if (fb > 0) {
+    const R = r * (1.1 + 0.9 * Math.min(1, k * 3));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, `rgba(255,240,200,${(0.9 * fb).toFixed(2)})`);
+    g.addColorStop(0.45, `rgba(255,140,40,${(0.7 * fb).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(200,40,10,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
+  }
+  // Two shockwaves.
+  for (const [delay, reach, w] of [[0, 8, 3], [0.12, 5, 2]]) {
+    const q = (k - delay) / (1 - delay);
+    if (q <= 0 || q >= 1) continue;
+    const ease = 1 - Math.pow(1 - q, 3);
+    const R = r + ease * (r * reach + 70);
+    ctx.strokeStyle = `rgba(255,${Math.round(200 - 80 * q)},${Math.round(140 - 100 * q)},${(0.85 * (1 - q)).toFixed(2)})`;
+    ctx.lineWidth = w * (1 - q) + 0.6;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Debris: glowing bits flying off, slowing down, cooling.
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * Math.PI * 2, v = 0.5 + rnd();
+    const q = Math.min(1, k * 1.25);
+    const d = r * 0.8 + (1 - Math.pow(1 - q, 2)) * v * (r * 3.5 + 50);
+    const life = 1 - q;
+    if (life <= 0) continue;
+    const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+    ctx.fillStyle = `rgba(255,${Math.round(150 + 90 * life)},${Math.round(60 * life)},${(life * 0.9).toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(px, py, 0.8 + 1.6 * life * v, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}

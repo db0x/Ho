@@ -1044,6 +1044,10 @@ body.fx-lite #rightdock.scan::before { display: none; }
 .logline.victory { color: var(--gold); font-weight: 600; }
 .logline.diplomacy { color: var(--violet); }
 .logline.meteor { color: #ffc48a; }
+.logline.alarm, .logline.impact { color: #ff7a6a; font-weight: 600; }
+.logline.averted { color: var(--good); font-weight: 600; }
+.hint-line.danger-line { color: #ff8a7a; font-weight: 600; cursor: pointer; border-left: 3px solid #ff3b30; padding-left: 8px; }
+.hint-line.burning-line { color: #ffb36a; font-weight: 600; border-left: 3px solid #ff7a2a; padding-left: 8px; }
 .logturn { margin: 8px 0 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-faint); border-top: 1px solid var(--line); padding-top: 6px; }
 .logturn:first-child { margin-top: 0; border-top: none; padding-top: 0; }
 .logline.clickable { cursor: pointer; }
@@ -1337,6 +1341,73 @@ select option { background: var(--panel-solid); color: var(--ink); }
 }
 @keyframes banner-in { from { opacity: 0; letter-spacing: .5em; text-indent: .5em; } }
 @media (prefers-reduced-motion: reduce) { #turnbanner .big { animation: none; } }
+
+/* Red alert (ui/redalert.js): a meteor on a collision course with a world of
+   yours. A banner in alarm red at the top - its light sweeping, its title
+   blinking - and the edges of the screen pulsing red, faster when the impact
+   is close. Above the toasts, below dialogs; only the banner takes clicks. */
+#redalert {
+  pointer-events: auto; position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 14px;
+  min-width: min(560px, calc(100vw - 32px)); max-width: calc(100vw - 32px);
+  padding: 10px 14px 10px 16px; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(120, 10, 8, .94), rgba(70, 6, 6, .94));
+  border: 1px solid rgba(255, 90, 74, .9);
+  box-shadow: 0 0 0 1px rgba(255, 60, 40, .25), 0 8px 30px rgba(0, 0, 0, .5), 0 0 40px rgba(255, 40, 30, .45);
+  animation: ra-in .35s cubic-bezier(.2, .8, .2, 1), ra-glow 1.4s ease-in-out infinite;
+  color: #fff;
+}
+#redalert::before {
+  /* The rotating beacon's light sweeping across. */
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 180, 160, .22) 50%, transparent 70%);
+  transform: translateX(-100%); animation: ra-sweep 1.8s linear infinite;
+}
+#redalert .ra-light {
+  flex: none; width: 34px; height: 34px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff 0 12%, #ff6a50 30%, #c4120c 65%, #5a0404 100%);
+  box-shadow: 0 0 18px 4px rgba(255, 50, 30, .8);
+  animation: ra-beacon .7s steps(2, jump-none) infinite;
+}
+#redalert .ra-body { flex: 1; min-width: 0; }
+#redalert .ra-title {
+  font-weight: 800; font-size: 15px; letter-spacing: .22em; text-transform: uppercase; color: #ffd9d2;
+  text-shadow: 0 0 12px rgba(255, 70, 50, .9); animation: ra-blink 1s steps(2, jump-none) infinite;
+}
+#redalert .ra-text { font-size: 14px; font-weight: 600; margin-top: 2px; }
+#redalert .ra-hint { font-size: 12px; color: #ffb8ac; margin-top: 1px; }
+#redalert .ra-more { font-size: 12px; color: #ffcfc6; margin-left: 6px; font-weight: 600; }
+#redalert button {
+  flex: none; position: relative; z-index: 1;
+  background: rgba(255, 255, 255, .12); color: #fff; border: 1px solid rgba(255, 190, 180, .7);
+  border-radius: 9px; padding: 7px 14px; font-weight: 700; cursor: pointer;
+}
+#redalert button:hover { background: rgba(255, 255, 255, .22); }
+#redalert.urgent { animation: ra-in .35s cubic-bezier(.2, .8, .2, 1), ra-glow .6s ease-in-out infinite; }
+#redvignette {
+  position: absolute; inset: 0; z-index: 7; pointer-events: none;
+  box-shadow: inset 0 0 140px 30px rgba(255, 20, 10, .42), inset 0 0 0 3px rgba(255, 50, 30, .55);
+  animation: ra-vignette 1.6s ease-in-out infinite;
+}
+#redvignette.urgent { animation-duration: .7s; }
+@keyframes ra-in { from { opacity: 0; transform: translateY(-10px) scale(.97); } }
+@keyframes ra-glow {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(255, 60, 40, .25), 0 8px 30px rgba(0, 0, 0, .5), 0 0 26px rgba(255, 40, 30, .35); }
+  50% { box-shadow: 0 0 0 1px rgba(255, 90, 70, .6), 0 8px 30px rgba(0, 0, 0, .5), 0 0 56px rgba(255, 40, 30, .8); }
+}
+@keyframes ra-sweep { to { transform: translateX(100%); } }
+@keyframes ra-beacon { 50% { filter: brightness(.45); box-shadow: 0 0 6px 1px rgba(255, 50, 30, .4); } }
+@keyframes ra-blink { 50% { opacity: .45; } }
+@keyframes ra-vignette { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #redalert, #redalert.urgent, #redalert::before, #redalert .ra-light, #redalert .ra-title { animation: none; }
+  #redvignette, #redvignette.urgent { animation: none; opacity: .7; }
+}
+@media (max-width: 600px) {
+  #redalert { min-width: 0; gap: 10px; padding: 8px 10px; }
+  #redalert .ra-light { width: 24px; height: 24px; }
+  #redalert .ra-hint { display: none; }
+}
 
 /* Game over: same spot as the turn banner, but it stays - and only its own
    box catches clicks, so the map underneath stays visible and the rest of

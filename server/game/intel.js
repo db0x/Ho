@@ -204,7 +204,8 @@ export function buildView(game, player) {
   }
 
   const planets = game.galaxy.planets.map(p => {
-    const base = { id: p.id, name: p.name, x: p.x, y: p.y, z: p.z || 0 };
+    // A burning world (meteor impact) glows - seen from anywhere.
+    const base = { id: p.id, name: p.name, x: p.x, y: p.y, z: p.z || 0, ...(p.burning > 0 ? { burning: p.burning } : {}) };
     if (vis.has(p.id)) {
       return {
         ...base, known: 'live',
@@ -352,6 +353,7 @@ export function buildView(game, player) {
 export function buildSpectatorView(game) {
   const planets = game.galaxy.planets.map(p => ({
     id: p.id, name: p.name, x: p.x, y: p.y, z: p.z || 0, known: 'live',
+    ...(p.burning > 0 ? { burning: p.burning } : {}),
     temp: p.temp, grav: p.grav, sizeFactor: p.sizeFactor,
     metalRichness: p.metalRichness, metalReserve: Math.round(p.metalReserve),
     owner: p.owner, pop: p.pop,

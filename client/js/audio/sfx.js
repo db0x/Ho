@@ -484,6 +484,29 @@ const RECIPES = {
     s.tone(b, t + 0.1, { type: 'sine', from: 92, to: 54, dur: 1.0, gain: 0.1, attack: 0.2 });
     s.noise(b, t + 0.25, { dur: 0.35, type: 'highpass', from: 6000, to: 3500, gain: 0.03, attack: 0.02 });
   } },
+  // Red alert: a ship's klaxon - a rising, falling whoop three times over,
+  // two detuned saws through a filter, a pulse of noise on each.
+  alarm: { max: 1, gap: 2.5, build: (s, b, t) => {
+    for (let i = 0; i < 3; i++) {
+      const at = t + i * 0.62;
+      s.tone(b, at, { type: 'sawtooth', from: 440, to: 880, dur: 0.48, gain: 0.07, filter: 1800, attack: 0.02 });
+      s.tone(b, at, { type: 'sawtooth', from: 446, to: 890, dur: 0.48, gain: 0.05, filter: 1800, attack: 0.02 });
+      s.tone(b, at + 0.02, { type: 'square', from: 220, to: 440, dur: 0.45, gain: 0.025, filter: 900, attack: 0.02 });
+    }
+  } },
+  // The impact: a deep boom that rolls on, a crack of rock on top, the
+  // rumble of the fire settling.
+  impact: { max: 1, gap: 1, build: (s, b, t) => {
+    s.noise(b, t, { dur: 0.25, type: 'highpass', from: 2400, to: 900, gain: 0.12, attack: 0.002 });
+    s.tone(b, t, { type: 'sine', from: 90, to: 28, dur: 2.2, gain: 0.22, attack: 0.01 });
+    s.noise(b, t + 0.02, { dur: 2.4, type: 'lowpass', from: 900, to: 60, gain: 0.18, attack: 0.02 });
+    s.tone(b, t + 0.05, { type: 'sawtooth', from: 60, to: 34, dur: 1.6, gain: 0.06, filter: 300, attack: 0.03 });
+  } },
+  // Averted: relief - a warm chord opening upwards.
+  averted: { max: 1, gap: 1, build: (s, b, t) => {
+    s.seq(b, t, [392, 523, 659, 784], 0.09, { type: 'triangle', dur: 0.7, gain: 0.07 });
+    s.tone(b, t + 0.3, { type: 'sine', from: 1046, dur: 1, gain: 0.05, attack: 0.05 });
+  } },
   // Aliens: space tears open with a hiss, then an alien call - two
   // detuned voices sliding against each other over a pulsing throb.
   alien: { max: 1, gap: 0.8, build: (s, b, t) => {
@@ -509,6 +532,8 @@ export const LOG_SFX = {
   combat: 'combat', invade: 'invade', colonize: 'colonize', settle: 'settle',
   build: 'build', tech: 'tech', terra: 'terra', arrive: 'arrive', warn: 'warn',
   galaxy: 'expand', wormhole: 'wormhole', alien: 'alien', meteor: 'meteor',
+  // Red alert itself sounds from ui/redalert.js - also when the dev mode sends one.
+  impact: 'impact', averted: 'averted',
   lost: 'lost', eliminated: 'eliminated', victory: 'victory'
 };
 

@@ -494,7 +494,7 @@
   </div>
 
   <!-- The pause notice sits at the top of the message column: toasts line up beneath it. -->
-  <div id="toasts"><div id="pausebar" class="hidden" role="status"></div></div>
+  <div id="toasts"><div id="redalert" class="hidden" role="alert"></div><div id="pausebar" class="hidden" role="status"></div></div>
   <!-- On a phone there are no floating docks, but a bar at the bottom and
        one sheet each that opens above it. -->
   <nav id="tabbar" class="only-phone">
@@ -508,6 +508,7 @@
   </nav>
 
   <div id="turnbanner" class="hidden"></div>
+  <div id="redvignette" class="hidden" aria-hidden="true"></div>
 
   <!-- Game over: stays up (no auto-dismiss) until "Weiter" opens the dialog
        about continuing or leaving - everyone sees who won, not just the host. -->

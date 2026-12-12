@@ -6,7 +6,7 @@ import { fleetStats } from '../game/fleets.js';
 import { planetById } from '../game/game.js';
 import { seesFleet } from '../game/intel.js';
 import { wrecksSeen } from '../spoils.js';
-import { meteorsSeen, meteorIntercept } from '../meteors.js';
+import { meteorsSeen, meteorIntercept, threatens } from '../meteors.js';
 import { canReach, underway } from '../game/movement.js';
 import { setOrders } from '../game/orders.js';
 import { friendly } from './diplomacy.js';
@@ -80,8 +80,12 @@ export function meteorErrands(s) {
   const meteors = meteorsSeen(game, bot.id);
   if (!meteors.length) return;
   const taken = new Set(haulers.filter(f => f.catch).map(f => f.catch));
+  // A meteor on a collision course with an own colony comes first - and any
+  // hauler that can still meet it in time goes, however far.
+  const danger = (m) => threatens(game, bot.id, m);
   for (const f of haulers) {
-    if (underway(f) || s.salvaging.has(f.id) || f.at == null || s.threatened?.has(f.at)) continue;
+    const urgent = meteors.some(m => danger(m) && !taken.has(m.id));
+    if (underway(f) || s.salvaging.has(f.id) || f.at == null || (s.threatened?.has(f.at) && !urgent)) continue;
     if (cargoOf(f.ships).used > 0 || f.ships.some(x => x.colonists > 0)) continue;
     const speed = fleetStats(f).speed;
     if (speed <= 0) continue;
@@ -92,8 +96,8 @@ export function meteorErrands(s) {
       const aim = meteorIntercept(game, f, m, speed, zone);
       if (!aim) continue;
       const turns = travelDistance(from, aim, zone) / speed;
-      if (turns > METEOR_TURNS || !canReach(game, f, aim).ok) continue;
-      const score = m.metal / (turns + 1);
+      if ((turns > METEOR_TURNS && !danger(m)) || !canReach(game, f, aim).ok) continue;
+      const score = m.metal / (turns + 1) * (danger(m) ? 100 : 1);
       if (!best || score > best.score) best = { m, score };
     }
     if (!best) continue;

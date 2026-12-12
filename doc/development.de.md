@@ -27,7 +27,7 @@ server/
   wormholes.js       Wurmlöcher: Öffnen, Sicht, Sprung, Zusammenbruch, Testhilfen im Entwicklungsmodus
   aliens.js          Aliens: Risse, Überfälle, überrannte Planeten, Abzug, Testhilfe im Entwicklungsmodus
   spoils.js          Beute eines abgeschossenen Trägers: Erkenntnisse, Trophäe, Wrack und Bergung, Testhilfe
-  meteors.js         Meteoriten: Hereinkommen, Flug, Sicht, Einfangen durch Transporter, Entladen des Erzes, Testhilfe
+  meteors.js         Meteoriten: Hereinkommen, Flug, Sicht, Einfangen durch Transporter, Entladen des Erzes, Kollisionskurs und Einschlag, Testhilfe
   shipnames.js       Namen für die Träger: historische Schiffe und einige aus Filmen und Serien
   bot.js             KI-Gegner mit Charakteren; spielt nach denselben Regeln
   auth.js            Zugang: Sitzungen, Anmeldung, Passwortwechsel, Torwächter
@@ -48,7 +48,7 @@ client/
   js/render/         planets.js, ships.js (Karte), shipshd.js (Steckbrief, Schlacht), ships3d.js (Steckbrief im Raum),
                      map.js (flach), space.js (räumlich), courses.js (Kurslinien, Orbitplätze), fx.js, battlefx.js
   js/ui/             lobby.js, hud.js (alle Panels samt Haushalt), select.js (Auswahllisten),
-                     dialog.js (Fenster), avatar.js, battle.js, shipinfo.js, split.js (Flotte teilen), viewport.js,
+                     dialog.js (Fenster), avatar.js, battle.js, shipinfo.js, split.js (Flotte teilen), viewport.js, redalert.js (Roter Alarm bei Meteor auf Kollisionskurs),
                      admin.js (Admin-Panel im Startbildschirm), friends.js (Freunde neben dem Startmenü), announce.js (Admin-Banner), password.js (Passwort ändern), delete.js (eigenes Konto löschen),
                      scene.js (Sternenhimmel und Überblendung zwischen Anmeldung und Startmenü),
                      range.js (Schieberegler: füllt die Spur bis zum Griff)

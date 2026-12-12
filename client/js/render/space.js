@@ -12,7 +12,7 @@ import { drawPlanet, planetRadius, planetThumb, planetLabels, label, orbitScale 
 import { drawShip, drawTrail, drawFleetShips, fleetScale, drawPlanetStation, drawPlanetWreck, WRECK_COLOR } from './ships.js';
 import { drawFleetSolid } from './shipsprites.js';
 import { dist, holeZone, route, routeLength, travelDistance, supplyDistance, cutOff, WORMHOLE, meteorMeet, oreOf } from '../../shared/rules.js';
-import { drawMeteor, drawMeteorCourse, meteorRadius, meteorLines, METEOR_MIN_PX, METEOR_COLOR } from './meteors.js';
+import { drawMeteor, drawMeteorCourse, meteorRadius, meteorLines, METEOR_MIN_PX, METEOR_COLOR, drawThreatCourse, drawThreatHalo, drawImpactTarget, drawImpactFx, IMPACT_MS } from './meteors.js';
 import { suppliesMe } from '../allies.js';
 import { t } from '../i18n.js';
 import {
@@ -94,6 +94,32 @@ export class SpaceView {
 
   /** When the battle at this place starts or ends on the map - null if none plays there. */
   battleMoment(where, when) { return this.battleFx.moment(where, when); }
+
+  /** A meteor struck these worlds in the last turn: flash, shockwave, debris. */
+  playImpacts(planetIds) {
+    this.impacts ||= [];
+    const now = performance.now();
+    // After the turn banner (main.js showTurnBanner, 1.1 s) - not hidden behind it.
+    for (const id of planetIds) this.impacts.push({ planetId: id, t0: now + 1000 + this.impacts.length * 400 });
+    this.poke(IMPACT_MS + 1000 + this.impacts.length * 400 + 200);
+  }
+
+  /** Target rings with their countdown around worlds a meteor is aimed at, and the impacts. */
+  drawThreats(ctx, v) {
+    const now = performance.now();
+    for (const m of v.meteors || []) {
+      const p = m.impact != null ? v.planets[m.impact] : null;
+      const pr = p && this.project(p.x, p.y, p.z || 0);
+      if (!pr) continue;
+      drawImpactTarget(ctx, pr.x, pr.y, planetRadius(p) * pr.s, m.left, now / 1000);
+    }
+    this.impacts = (this.impacts || []).filter(i => now - i.t0 < IMPACT_MS);
+    for (const i of this.impacts) {
+      const p = v.planets[i.planetId];
+      const pr = p && this.project(p.x, p.y, p.z || 0);
+      if (pr) drawImpactFx(ctx, pr.x, pr.y, Math.max(4, planetRadius(p) * pr.s), (now - i.t0) / IMPACT_MS, p.id + 1);
+    }
+  }
 
   /** Right-handed basis from view direction, right and up. */
   basis() {
@@ -301,6 +327,7 @@ export class SpaceView {
       ctx.globalAlpha = 1;
     }
     if (this._eta) this.badge(ctx, this._eta.at[0], this._eta.at[1], this._eta.text, '#ffd877', true);
+    this.drawThreats(ctx, v);
     // Battles on top - they should stand out, even behind a nearby world.
     this.battleFx.draw(ctx, performance.now(), (id, at) => {
       if (at) {
@@ -331,7 +358,7 @@ export class SpaceView {
       if (pr) {
         const f = this.selection?.type === 'fleet' ? v.fleets.find(x => x.id === this.selection.id) : null;
         if (f?.mine && !v.spectator) this.catchPreview(ctx, f, m, pr);
-        this.tooltipAt(ctx, pr.x, pr.y, t('meteor.name'), meteorLines(m));
+        this.tooltipAt(ctx, pr.x, pr.y, t('meteor.name'), meteorLines(m, m.impact != null ? v.planets[m.impact] : null));
       }
     }
   }
@@ -345,11 +372,12 @@ export class SpaceView {
     const angle = ahead ? Math.atan2(ahead.y - pr.y, ahead.x - pr.x) : 0;
     const back = this.project(m.x - m.vx * 0.8, m.y - m.vy * 0.8, (m.z || 0) - (m.vz || 0) * 0.8);
     const tail = Math.max(R * 5, back ? Math.hypot(back.x - pr.x, back.y - pr.y) : 0);
+    if (m.impact != null) drawThreatHalo(ctx, pr.x, pr.y, R, performance.now() / 1000);
     drawMeteor(ctx, pr.x, pr.y, R, angle, this.phase,
       { seed: m.seed, tail, alpha: depthFade(pr.depth, this.cam.dist) });
     if (this.selection?.type === 'meteor' && this.selection.id === m.id) this.ringAt(ctx, pr.x, pr.y, R * 1.6 + 4);
     if (this.showNames && meteorRadius(m) * pr.s > 2.3) {
-      labels.push({ text: t('meteor.label', { metal: m.metal }), x: pr.x, y: pr.y + R * 1.6 + 16, color: METEOR_COLOR, size: 11 });
+      labels.push({ text: t('meteor.label', { metal: m.metal }), x: pr.x, y: pr.y + R * 1.6 + 16, color: m.impact != null ? '#ff6a5c' : METEOR_COLOR, size: 11 });
     }
     this.hit.push({ type: 'meteor', id: m.id, x: pr.x, y: pr.y, r: Math.max(12, R * 1.3) });
   }
@@ -359,6 +387,7 @@ export class SpaceView {
     const sel = this.selection, hov = this.hover;
     const toScreen = (p) => { const q = this.project(p.x, p.y, p.z || 0); return q && [q.x, q.y]; };
     for (const m of this.view.meteors || []) {
+      if (m.impact != null) { drawThreatCourse(ctx, m, toScreen, performance.now() / 1000); continue; }
       const hot = (sel?.type === 'meteor' && sel.id === m.id) || (hov?.type === 'meteor' && hov.id === m.id);
       drawMeteorCourse(ctx, m, toScreen, this.phase, { hot });
     }

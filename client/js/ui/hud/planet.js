@@ -3,8 +3,7 @@
 import { ownerOf } from '../../owners.js';
 import {
   habitability, planetCapacity, terraformable, terraformFullCost, terraLimits, IDEAL, planetIncome,
-  planetMining, batteryStats, stationReady
-} from '../../../shared/rules.js';
+  planetMining, batteryStats, stationReady, METEOR } from '../../../shared/rules.js';
 import { salvageAt } from '../../../shared/budget.js';
 import { isAlly } from '../../allies.js';
 import { t } from '../../i18n.js';
@@ -17,6 +16,17 @@ import { fmt1, fmt, escapeHtml } from './format.js';
 const WRECK_COLOR = '#7fa58a';
 
 export const planetMethods = {
+  /**
+   * A meteor on a collision course with this world (with the turns to the
+   * impact - a click selects it), or the fires of an impact still burning.
+   */
+  dangerLines(p) {
+    const m = (this.view.meteors || []).find(x => x.impact === p.id);
+    const threat = m ? `<p class="hint-line danger-line" data-meteor="${m.id}">⚠ ${t('meteor.impactIn', { n: m.left, count: m.left })}. ${t('meteor.collisionHint', { planet: p.name, n: METEOR.impact.burn, count: METEOR.impact.burn })}</p>` : '';
+    const fire = p.burning > 0 ? `<p class="hint-line burning-line">${t('planet.burning', { n: p.burning, count: p.burning })}</p>` : '';
+    return threat + fire;
+  },
+
   planetPanel(box, p) {
     if (!p) { box.innerHTML = ''; return; }
     const v = this.view, me = v.me;
@@ -67,6 +77,7 @@ export const planetMethods = {
             ${p.known === 'memory' ? ` · ${t('planet.memory', { turn: p.turn })}` : ''}</div>
         </div>
       </div>
+      ${this.dangerLines(p)}
 
       ${this.courseButton(p)}
 
@@ -197,6 +208,8 @@ export const planetMethods = {
     const sb = box.querySelector('.station-line .bi');
     if (sb) sb.appendChild(shipIcon(stationReady(p.station) ? 'station' : 'stationSite', 30, ownerP?.color || '#9fb0c8'));
     this.wireCourse(box, p);
+    const danger = box.querySelector('.danger-line[data-meteor]');
+    if (danger) danger.onclick = () => this.app.setSelection({ type: 'meteor', id: danger.dataset.meteor });
   },
 
   /**

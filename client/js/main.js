@@ -523,7 +523,7 @@ net.on('view', (m) => {
     // pop-ups, otherwise they plaster the screen at a fast pace.
     const loud = view.spectator
       ? ['eliminated', 'victory']
-      : ['combat', 'invade', 'colonize', 'eliminated', 'victory', 'galaxy', 'wormhole', 'alien', 'meteor'];
+      : ['combat', 'invade', 'colonize', 'eliminated', 'victory', 'galaxy', 'wormhole', 'alien', 'meteor', 'alarm', 'impact', 'averted'];
     for (const l of settled(view)) {
       for (const e of l.entries) {
         if (!loud.includes(e.type)) continue;
@@ -532,6 +532,9 @@ net.on('view', (m) => {
       }
     }
     if (newBattles.length) map.playBattles?.(newBattles, view.you);
+    // Meteors that struck a world: the impact plays out there.
+    const struck = settled(view).flatMap(l => l.entries).filter(e => e.type === 'impact' && e.planetId != null).map(e => e.planetId);
+    if (struck.length) map.playImpacts?.(struck);
   }
   lastTurn = view.turn;
 
@@ -870,7 +873,7 @@ function panOf(planetId) {
 }
 
 // Important things first: with many events, the rest falls by the wayside.
-const SFX_PRIO = ['victory', 'eliminated', 'lost', 'alien', 'invade', 'combat', 'wormhole', 'meteor', 'expand',
+const SFX_PRIO = ['impact', 'victory', 'eliminated', 'averted', 'lost', 'alien', 'invade', 'combat', 'wormhole', 'meteor', 'expand',
   'colonize', 'settle', 'tech', 'build', 'terra', 'arrive', 'warn'];
 
 /**
