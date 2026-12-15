@@ -40,7 +40,7 @@ server/
 client/
   index.html         Startbildschirm, Lobby, Spielbildschirm
   login.html         Anmeldung und erster Passwortwechsel
-  img/               logo.svg (Wortmarke), mark.svg (Tab-Symbol)
+  img/               logo.svg (Wortmarke), mark.svg (App-Icon: Tab, Homescreen; die PNGs und ../favicon.ico sind daraus gerendert)
   i18n/              de.json, en.json, uk.json – Textkataloge
   js/main.js         Verdrahtung, Spielschleife, Rundenwechsel
   js/net.js          WebSocket mit automatischem Wiederverbinden

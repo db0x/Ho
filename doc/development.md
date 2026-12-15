@@ -40,7 +40,7 @@ server/
 client/
   index.html         Start screen, lobby, game screen
   login.html         Sign-in and first password change
-  img/               logo.svg (wordmark), mark.svg (tab icon)
+  img/               logo.svg (wordmark), mark.svg (app icon: tab, home screen; PNGs and ../favicon.ico are rendered from it)
   i18n/              de.json, en.json, uk.json – text catalogues
   js/main.js         Wiring, game loop, turn changes
   js/net.js          WebSocket with automatic reconnect
