@@ -53,6 +53,27 @@ class Model:
                     self._palette.setdefault(key, ((x + 0.5) / w, (y + 0.5) / h))
         return self._palette[hex_colour]
 
+    def add_colour(self, hex_colour):
+        """A colour the model has not got, put on texels it does not use (its white)."""
+        self.palette_uv('#d0d2d9')
+        if hex_colour in self._palette:
+            return
+        img = next(n.image for n in self.obj.active_material.node_tree.nodes if n.type == 'TEX_IMAGE')
+        w, h = img.size
+        px = list(img.pixels)
+        free = [i for i in range(w * h) if all(c > 0.999 for c in px[i * 4:i * 4 + 3])
+                and not getattr(self, '_taken', set()) & {i}]
+        if not free:
+            raise RuntimeError('no free texel for ' + hex_colour)
+        i = free[0]
+        self._taken = getattr(self, '_taken', set()) | {i}
+        px[i * 4:i * 4 + 3] = [int(hex_colour[k:k + 2], 16) / 255 for k in (1, 3, 5)]
+        img.pixels[:] = px
+        img.update()
+        img.pack()
+        x, y = i % w, i // w
+        self._palette[hex_colour] = ((x + 0.5) / w, (y + 0.5) / h)
+
     def paint(self, faces, hex_colour):
         u = self.palette_uv(hex_colour)
         for f in faces:
@@ -88,3 +109,34 @@ def centre(f):
 
 def boundary(edges):
     return {e for e in edges if e.is_boundary}
+
+
+def load_parts(blend, parts, smooth=()):
+    """Parts of a detailed .blend model, each decimated to the number of
+    facets given for it: [(name, points, [(vertex indices, material name)])]
+    in the .blend's own frame, modifiers applied. Their subdivision goes,
+    except on the parts named in smooth - those are only round with it, so
+    they keep one step of it before the decimation."""
+    with bpy.data.libraries.load(blend, link=False) as (src, dst):
+        dst.objects = [n for n in src.objects if n in parts]
+    meshes = []
+    for o in dst.objects:
+        bpy.context.scene.collection.objects.link(o)
+        for mod in list(o.modifiers):
+            if mod.type == 'SUBSURF':
+                if o.name in smooth:
+                    mod.levels = 1
+                else:
+                    o.modifiers.remove(mod)
+        dg = bpy.context.evaluated_depsgraph_get()
+        full = sum(len(p.vertices) - 2 for p in o.evaluated_get(dg).to_mesh().polygons)
+        o.evaluated_get(dg).to_mesh_clear()
+        o.modifiers.new('decimate', 'DECIMATE').ratio = min(1.0, parts[o.name] / max(1, full))
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = o.evaluated_get(dg).to_mesh()
+        pts = [o.matrix_world @ v.co for v in me.vertices]
+        mats = [s.material.name if s.material else 'Grey' for s in o.material_slots] or ['Grey']
+        faces = [(tuple(p.vertices), mats[min(p.material_index, len(mats) - 1)]) for p in me.polygons]
+        meshes.append((o.name, pts, faces))
+        print(f'{o.name}: {full} -> {sum(len(f[0]) - 2 for f in faces)} facets')
+    return meshes

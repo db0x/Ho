@@ -507,7 +507,16 @@ export function shipStage3D(canvas, opt = {}) {
       gl.bindBuffer(gl.ARRAY_BUFFER, facets);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       facetCount = data.length / 9;
-    } else {
+    }
+    // Vaults of glass (`solid.domes`: x, y, radius r, height h, standing at z)
+    if (prof.solid?.domes?.length) {
+      const data = domeMesh(prof.solid.domes);
+      glass = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, glass);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      glassCount = data.length / 6;
+    }
+    if (!model) {
       const skin = document.createElement('canvas');
       skin.width = skin.height = TEX;
       const g = skin.getContext('2d');
@@ -525,14 +534,6 @@ export function shipStage3D(canvas, opt = {}) {
         gu.scale(k, k);
         prof.body(gu, color, k, { solid: true, under: true });
         texUnder = upload(cv);
-      }
-      // Vaults of glass (`solid.domes`: x, y, radius r, height h, standing at z)
-      if (prof.solid?.domes?.length) {
-        const data = domeMesh(prof.solid.domes);
-        glass = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, glass);
-        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-        glassCount = data.length / 6;
       }
       // Upper and lower shell
       mesh = relief(skin, ext, prof.solid).map((data) => {
@@ -793,6 +794,25 @@ export function shipStage3D(canvas, opt = {}) {
     gl.drawArrays(gl.TRIANGLES, 0, m.facetCount);
     for (const a of [M.aP, M.aN, M.aC]) gl.disableVertexAttribArray(a);
 
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    // Glass: over the facets, behind the lights
+    if (m.glass) {
+      const G = glassProg.loc;
+      gl.useProgram(glassProg.p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.glass);
+      gl.enableVertexAttribArray(G.aP);
+      gl.enableVertexAttribArray(G.aN);
+      gl.vertexAttribPointer(G.aP, 3, gl.FLOAT, false, 24, 0);
+      gl.vertexAttribPointer(G.aN, 3, gl.FLOAT, false, 24, 12);
+      gl.uniformMatrix3fv(G.uRot, false, rot);
+      gl.uniform4fv(G.uCam, cam);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLES, 0, m.glassCount);
+      gl.disableVertexAttribArray(G.aP);
+      gl.disableVertexAttribArray(G.aN);
+    }
+
     const S = sheetProg.loc;
     gl.useProgram(sheetProg.p);
     gl.bindBuffer(gl.ARRAY_BUFFER, m.sheets);
@@ -804,8 +824,6 @@ export function shipStage3D(canvas, opt = {}) {
     gl.uniform4fv(S.uCam, cam);
     gl.uniform1i(S.uTex, 0);
     gl.uniform1f(S.uSolid, 0);
-    gl.enable(gl.BLEND);
-    gl.depthMask(false);
     if (m.lampAt.length) {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindTexture(gl.TEXTURE_2D, lamps.tex);

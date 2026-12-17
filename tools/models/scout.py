@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 import bmesh  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
-from lowpoly_bpy import Model  # noqa: E402
+from lowpoly_bpy import Model, load_parts  # noqa: E402
 
 fighter, blend, out = sys.argv[sys.argv.index('--') + 1:][:3]
 
@@ -46,32 +46,7 @@ m = Model(fighter)
 bm = m.bm
 bmesh.ops.delete(bm, geom=list(bm.verts), context='VERTS')
 
-with bpy.data.libraries.load(blend, link=False) as (src, dst):
-    dst.objects = [n for n in src.objects if n in PARTS]
-meshes = []
-for o in dst.objects:
-    bpy.context.scene.collection.objects.link(o)
-    for mod in list(o.modifiers):
-        if mod.type == 'SUBSURF':
-            # Round parts keep one step of their subdivision, so they are
-            # still round once decimated; the rest is flat enough without
-            if o.name in SMOOTH:
-                mod.levels = 1
-            else:
-                o.modifiers.remove(mod)
-    dg = bpy.context.evaluated_depsgraph_get()
-    full = sum(len(p.vertices) - 2 for p in o.evaluated_get(dg).to_mesh().polygons)
-    o.evaluated_get(dg).to_mesh_clear()
-    dec = o.modifiers.new('decimate', 'DECIMATE')
-    dec.ratio = min(1.0, PARTS[o.name] / max(1, full))
-    dg = bpy.context.evaluated_depsgraph_get()
-    me = o.evaluated_get(dg).to_mesh()
-    pts = [o.matrix_world @ v.co for v in me.vertices]
-    mats = [s.material.name if s.material else 'Grey' for s in o.material_slots] or ['Grey']
-    faces = [(tuple(p.vertices), mats[min(p.material_index, len(mats) - 1)]) for p in me.polygons]
-    meshes.append((o.name, pts, faces))
-    print(f'{o.name}: {full} -> {sum(len(f[0]) - 2 for f in faces)} facets')
-
+meshes = load_parts(blend, PARTS, SMOOTH)
 
 
 def a10(name, s, p):
