@@ -6,6 +6,7 @@ import { tone } from './shipshd/kit.js';
 import { SHIELD_MIN } from './fx.js';
 import { GENS, MODELS, FLAME, FLAME_LEN, PLAIN, fighterLook, bestFighter, halfWidth, leadX, podX, engineLayout, emitters } from './fighterlook.js';
 import { drawMeshTop } from './lowpoly.js';
+import { SCOUT_MODEL } from './shipshd/scout.js';
 import { ALIEN_COLOR } from '../../shared/rules.js';
 
 function hullGradient(ctx, len) {
@@ -108,56 +109,10 @@ function glint(ctx, x, y, rx, ry) {
 
 /* ---------------------------------------------------------------- Scout */
 function drawScout(ctx, L, color, phase) {
-  // After the Raptor in plan view (units of L/100): a round canopy in front,
-  // right behind it the broad body with big five-sided wing panels, two
-  // engine pods close together at the stern and long pointed stabilizers
-  // reaching back and out - wide and compact, unlike the slim fighter.
+  // The low-poly model from above (shipshd/scout.js), its nozzles glowing
   const u = L / 100;
-  const P = (pts, s = 1) => tracePath(ctx, pts.map(([x, y]) => [x * u, s * y * u]));
-  const mirror = pts => [...pts, ...pts.slice(1, -1).reverse().map(([x, y]) => [x, -y])];
-  for (const s of [-1, 1]) engineGlow(ctx, -L * 0.41, s * 8.4 * u, L * 0.2, phase + s);
-  // Long pointed stabilizers
-  for (const s of [-1, 1]) {
-    P([[-10, 15], [-50, 28.4], [-46, 24], [-15, 11]], s); ctx.closePath();
-    ctx.fillStyle = '#8a95a8'; ctx.fill(); outline(ctx, fine(L) * 0.8);
-  }
-  // Two engine pods with ribs
-  for (const s of [-1, 1]) {
-    const y = s * 8.4 * u;
-    nozzle(ctx, L, -38 * u, y, 5 * u);
-    ctx.fillStyle = metalGradient(ctx, y - 6.5 * u, y + 6.5 * u);
-    ctx.beginPath(); ctx.roundRect(-38 * u, y - 6.5 * u, 26 * u, 13 * u, 3 * u); ctx.fill(); outline(ctx, 0.8);
-    ctx.fillStyle = 'rgba(200,210,225,.55)';
-    for (const x of [-33, -25, -17]) ctx.fillRect(x * u, y - 6.5 * u, Math.max(0.5, 1.6 * u), 13 * u);
-  }
-  // Five-sided wing panels in the empire color
-  for (const s of [-1, 1]) {
-    P([[24.5, 13], [13.6, 39], [-8.2, 39], [-17.3, 20], [-17.3, 13]], s); ctx.closePath();
-    ctx.fillStyle = color; ctx.fill();
-    // Light from above: the lower wing lies in shade, both darken outwards
-    const g = ctx.createLinearGradient(0, s * 13 * u, 0, s * 39 * u);
-    g.addColorStop(0, `rgba(10,14,26,${s < 0 ? 0 : 0.2})`);
-    g.addColorStop(1, `rgba(10,14,26,${s < 0 ? 0.25 : 0.5})`);
-    ctx.fillStyle = g; ctx.fill(); outline(ctx, 0.9);
-    ctx.fillStyle = 'rgba(16,20,32,.5)';
-    for (const [x, y, w, h] of [[6, 20, 6, 5], [-3, 20, 6, 5], [-3, 28, 6, 5]]) {
-      ctx.fillRect(x * u, (s > 0 ? y : -y - h) * u, w * u, h * u);
-    }
-  }
-  edgeLight(ctx, L, [[24.5 * u, -13 * u], [13.6 * u, -39 * u]], 0.45);
-  // Broad body, rounded at the front
-  P(mirror([[50, 0], [49, -6], [45, -9.5], [36, -12], [26, -15], [0, -16], [-17, -14], [-17, 0]])); ctx.closePath();
-  ctx.fillStyle = hullGradient(ctx, L * 0.3); ctx.fill(); outline(ctx, 1);
-  edgeLight(ctx, L, [[48 * u, -6 * u], [36 * u, -11.5 * u], [0, -15.4 * u]]);
-  seam(ctx, L, [[24 * u, -14.6 * u], [24 * u, 14.6 * u]]);
-  ctx.strokeStyle = color; ctx.lineWidth = Math.max(0.7, L * 0.018);
-  ctx.beginPath(); ctx.arc(8 * u, 0, 4 * u, -Math.PI + 0.8, Math.PI - 0.8); ctx.stroke();
-  // Round canopy with a dark frame
-  P(mirror([[47.5, 0], [46.5, -5], [43, -8.2], [34, -9.4], [27, -8.4], [27, 0]])); ctx.closePath();
-  ctx.fillStyle = 'rgba(80,200,220,.9)'; ctx.fill();
-  ctx.lineWidth = Math.max(0.8, L * 0.018); ctx.strokeStyle = 'rgba(10,14,24,.95)'; ctx.stroke();
-  seam(ctx, L, [[37 * u, -9 * u], [37 * u, 9 * u]]);
-  glint(ctx, 42 * u, -4 * u, 3.6 * u, 1.3 * u);
+  for (const [i, e] of SCOUT_MODEL.nozzles.entries()) engineGlow(ctx, (e.x - 2) * u, e.y * u, e.r * 6 * u, phase + i, '#7fd8ff');
+  ctx.save(); ctx.scale(u, u); drawMeshTop(ctx, SCOUT_MODEL.model, color); ctx.restore();
 }
 
 /* -------------------------------------------------------------- Fighter */
