@@ -736,7 +736,7 @@ const MAX_SHIPS = 400;
  * destroyer clearly the largest. The detailed drawing (shipshd.js)
  * uses the same factors.
  */
-export const SHIP_SCALE = { scout: 0.85, fighter: 1.08, colony: 1.3, destroyer: 1.5, alienFighter: 1, alienCarrier: 1.45, station: 1.35, stationSite: 1.35 };
+export const SHIP_SCALE = { scout: 0.72, fighter: 1.08, colony: 1.3, destroyer: 1.5, alienFighter: 1, alienCarrier: 1.45, station: 1.35, stationSite: 1.35 };
 /**
  * How far the middle of a hull lies ahead of the origin, in units of the
  * length/100: the destroyer's bow reaches out to 52, its stern only to -40.
