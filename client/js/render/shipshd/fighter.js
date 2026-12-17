@@ -9,7 +9,8 @@ import {
   RED, GREEN, WHITE, nozzle, capsule, inside, seam, TAU, poly, tone, fillShadowed, bevel, metal, sym,
   vents, rivets, glass, light
 } from './kit.js';
-import { GENS, FLAME, FLAME_LEN, fighterLook, halfWidth, leadX, podX, engineLayout, emitters } from '../fighterlook.js';
+import { GENS, MODELS, FLAME, FLAME_LEN, fighterLook, halfWidth, leadX, podX, engineLayout, emitters } from '../fighterlook.js';
+import { drawMeshTop } from '../lowpoly.js';
 
 // Silver of the fighter's wings, a touch brighter than the fuselage.
 const WING = '#b4bfd0';
@@ -126,11 +127,25 @@ function wingParts(ctx, G, look, color, S, s) {
   }
 }
 
+// A generation drawn as a low-poly model (MODELS in ../fighterlook.js) takes
+// its shape, nozzles and lights from the model; the flame still follows the drive.
+const modelOf = (look) => MODELS[look.gen];
+
 export const fighter = {
   look: fighterLook,
-  r: (look) => GENS[look.gen].r,
-  engines: (look) => engineLayout(GENS[look.gen], look.v).map(e => ({ ...e, color: FLAME[look.v], len: FLAME_LEN[look.v] })),
+  r: (look) => modelOf(look)?.r ?? GENS[look.gen].r,
+  engines: (look) => (modelOf(look)?.nozzles ?? engineLayout(GENS[look.gen], look.v))
+    .map(e => ({ ...e, color: FLAME[look.v], len: FLAME_LEN[look.v] })),
   lights: (look) => {
+    const M = modelOf(look);
+    if (M) {
+      const { tips: T, strobe: W } = M;
+      return [
+        { x: T.x, y: -T.y, z: T.z, r: 1, color: RED, off: 0 },
+        { x: T.x, y: T.y, z: T.z, r: 1, color: GREEN, off: 0 },
+        { ...W, r: 0.9, color: WHITE, off: 0.6, strobe: true }
+      ];
+    }
     const G = GENS[look.gen], ty = G.wing[1][1] + 0.7;
     return [
       { x: G.tip.x1 - 7, y: -ty, r: 1, color: RED, off: 0 },
@@ -139,6 +154,8 @@ export const fighter = {
     ];
   },
   body(ctx, color, S, look, opts) {
+    const M = modelOf(look);
+    if (M) { drawMeshTop(ctx, M.model, color); return; }
     const G = GENS[look.gen];
     const { w: tw, s: ts, r: tr } = look;
     const eng = engineLayout(G, look.v);
@@ -314,6 +331,8 @@ export const fighter = {
   // on top of it. The tail stands up: one fin on the
   // spine (Mk I), two (Mk II), two canted outwards (Mk III).
   solid(look) {
+    const M = modelOf(look);
+    if (M) return { mesh: M.model };
     const G = GENS[look.gen];
     const root = G.wing[0][1];
     const droop = (x, y) => -0.42 * Math.max(0, Math.abs(y) - root);
@@ -358,6 +377,7 @@ export const fighter = {
     };
   },
   anim(ctx, t, look) {
+    if (modelOf(look)) return;
     const G = GENS[look.gen];
     if (look.w === 3) {
       const lx = podX(G);

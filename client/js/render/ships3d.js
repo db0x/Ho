@@ -13,6 +13,7 @@
 // nozzles, the lights onto the hull.
 import { shipProfile } from './shipshd.js';
 import { plume, light, tone, poly } from './shipshd/kit.js';
+import { meshVertices } from './lowpoly.js';
 
 const TEX_FULL = 1024;   // the hull's skin, pixels along an edge
 const FX_FULL = 512;     // flames and lights
@@ -107,6 +108,37 @@ void main() {
     c = vec4(c.rgb / c.a * uSolid, 1.0);
   }
   gl_FragColor = c;
+}`;
+
+// A low-poly model (lowpoly.js): every facet flat in its own colour, lit as
+// a whole - seen from behind (a fin from its far side) by its other face.
+const MESH_VS = `
+attribute vec3 aP;
+attribute vec3 aN;
+attribute vec3 aC;
+uniform mat3 uRot;
+uniform vec4 uCam;
+varying vec3 vN;
+varying vec3 vC;
+void main() {
+  vN = uRot * aN;
+  vC = aC;
+  vec3 q = uRot * aP;
+  float ze = q.z - uCam.y;
+  gl_Position = vec4(uCam.x * q.xy, (uCam.w + uCam.z) / (uCam.z - uCam.w) * ze + 2.0 * uCam.w * uCam.z / (uCam.z - uCam.w), -ze);
+}`;
+
+const MESH_FS = `
+precision mediump float;
+uniform vec3 uLight;
+varying vec3 vN;
+varying vec3 vC;
+void main() {
+  vec3 n = normalize(vN);
+  if (n.z < 0.0) n = -n;
+  float diff = max(dot(n, uLight), 0.0);
+  float spec = pow(max(dot(n, normalize(uLight + vec3(0.0, 0.0, 1.0))), 0.0), 24.0);
+  gl_FragColor = vec4(vC * (0.42 + 0.72 * diff) + spec * 0.16, 1.0);
 }`;
 
 // A vault of glass: almost clear seen straight on, denser towards its rim,
@@ -422,9 +454,10 @@ export function shipStage3D(canvas, opt = {}) {
     gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
   } catch { /* no WebGL here */ }
   if (!gl) return null;
-  let reliefProg, sheetProg, glassProg;
+  let reliefProg, sheetProg, glassProg, meshProg;
   try {
     reliefProg = program(gl, RELIEF_VS, RELIEF_FS);
+    meshProg = program(gl, MESH_VS, MESH_FS);
     sheetProg = program(gl, SHEET_VS, SHEET_FS);
     glassProg = program(gl, GLASS_VS, GLASS_FS);
   } catch {
@@ -459,49 +492,56 @@ export function shipStage3D(canvas, opt = {}) {
     // The square the drawing sits in: the hull, and the flames behind it.
     let ext = prof.r + 6;
     for (const e of prof.engines) ext = Math.max(ext, Math.abs(e.x) + flameLen(e) + 2, Math.abs(e.y) + e.r * 2.6);
-    const skin = document.createElement('canvas');
-    skin.width = skin.height = TEX;
-    const g = skin.getContext('2d');
-    const k = TEX / (2 * ext);
-    g.translate(TEX / 2, TEX / 2);
-    g.scale(k, k);
-    prof.body(g, color, k, { solid: true });
-
     const upload = (cv) => {
       const t = texture(gl, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
       gl.generateMipmap(gl.TEXTURE_2D);
       return t;
     };
-    const tex = upload(skin);
-    // A type whose underside is not its top seen from below draws it anew
-    let texUnder = null;
-    if (prof.solid?.under) {
-      const cv = document.createElement('canvas');
-      cv.width = cv.height = TEX;
-      const gu = cv.getContext('2d');
-      gu.translate(TEX / 2, TEX / 2);
-      gu.scale(k, k);
-      prof.body(gu, color, k, { solid: true, under: true });
-      texUnder = upload(cv);
-    }
-    // Vaults of glass (`solid.domes`: x, y, radius r, height h, standing at z)
-    let glass = null, glassCount = 0;
-    if (prof.solid?.domes?.length) {
-      const data = domeMesh(prof.solid.domes);
-      glass = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, glass);
+    let tex = null, texUnder = null, glass = null, glassCount = 0, mesh = null, facets = null, facetCount = 0;
+    const model = prof.solid?.mesh;
+    if (model) {
+      // A low-poly model: its facets as they are, no relief (lowpoly.js)
+      const data = meshVertices(model, color);
+      facets = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, facets);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      glassCount = data.length / 6;
+      facetCount = data.length / 9;
+    } else {
+      const skin = document.createElement('canvas');
+      skin.width = skin.height = TEX;
+      const g = skin.getContext('2d');
+      const k = TEX / (2 * ext);
+      g.translate(TEX / 2, TEX / 2);
+      g.scale(k, k);
+      prof.body(g, color, k, { solid: true });
+      tex = upload(skin);
+      // A type whose underside is not its top seen from below draws it anew
+      if (prof.solid?.under) {
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = TEX;
+        const gu = cv.getContext('2d');
+        gu.translate(TEX / 2, TEX / 2);
+        gu.scale(k, k);
+        prof.body(gu, color, k, { solid: true, under: true });
+        texUnder = upload(cv);
+      }
+      // Vaults of glass (`solid.domes`: x, y, radius r, height h, standing at z)
+      if (prof.solid?.domes?.length) {
+        const data = domeMesh(prof.solid.domes);
+        glass = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, glass);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        glassCount = data.length / 6;
+      }
+      // Upper and lower shell
+      mesh = relief(skin, ext, prof.solid).map((data) => {
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        return buf;
+      });
     }
-    // Upper and lower shell
-    const mesh = relief(skin, ext, prof.solid).map((data) => {
-      const buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      return buf;
-    });
-
     // Sheets for the flames: behind every nozzle one lying in the plane of
     // the ship and one standing upright in it - so a flame keeps its body
     // from every side. Every flame is drawn alone into a band of its own
@@ -545,14 +585,27 @@ export function shipStage3D(canvas, opt = {}) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
       gl.generateMipmap(gl.TEXTURE_2D);
     }
+    // The lights of a model: each on a small cross of sheets of its own, at
+    // its height - there is no shell to lay them on
+    const lampAt = model ? prof.lights.map((l) => {
+      const w = l.r * (l.strobe ? 6 : 3.6), z = l.z || 0, first = quads.length / 5;
+      const uv = (x, y) => [x / (2 * ext) + 0.5, y / (2 * ext) + 0.5];
+      const [x0, x1, y0, y1] = [l.x - w, l.x + w, l.y - w, l.y + w];
+      quad([[x0, -y0, z, ...uv(x0, y0)], [x1, -y0, z, ...uv(x1, y0)], [x0, -y1, z, ...uv(x0, y1)], [x1, -y1, z, ...uv(x1, y1)]]);
+      quad([[x0, -l.y, z + w, ...uv(x0, y0)], [x1, -l.y, z + w, ...uv(x1, y0)], [x0, -l.y, z - w, ...uv(x0, y1)], [x1, -l.y, z - w, ...uv(x1, y1)]]);
+      return first;
+    }) : [];
     gl.bindBuffer(gl.ARRAY_BUFFER, sheets);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(quads), gl.STATIC_DRAW);
-    const m = { prof, ext, bands, tex, texUnder, mesh, sheets, sheetCount, blades, bladeTex, glass, glassCount };
+    const m = { prof, ext, bands, tex, texUnder, mesh, sheets, sheetCount, blades, bladeTex, glass, glassCount, facets, facetCount, lampAt };
     models.set(key, m);
     if (models.size > KEEP) {
       const [old, gone] = models.entries().next().value;
       models.delete(old);
-      gl.deleteTexture(gone.tex); gone.mesh.forEach(b => gl.deleteBuffer(b)); gl.deleteBuffer(gone.sheets);
+      if (gone.tex) gl.deleteTexture(gone.tex);
+      gone.mesh?.forEach(b => gl.deleteBuffer(b));
+      gl.deleteBuffer(gone.sheets);
+      if (gone.facets) gl.deleteBuffer(gone.facets);
       if (gone.bladeTex) gl.deleteTexture(gone.bladeTex);
       if (gone.texUnder) gl.deleteTexture(gone.texUnder);
       if (gone.glass) gl.deleteBuffer(gone.glass);
@@ -635,6 +688,8 @@ export function shipStage3D(canvas, opt = {}) {
       return S;
     };
     const sheetsOff = (S) => { gl.disableVertexAttribArray(S.aP); gl.disableVertexAttribArray(S.aUv); };
+
+    if (m.facets) return drawModel(m, rot, cam);
 
     // Fins: opaque, lit from whichever side the light falls on
     if (m.blades.length) {
@@ -719,6 +774,50 @@ export function shipStage3D(canvas, opt = {}) {
       gl.drawArrays(gl.TRIANGLES, 0, m.sheetCount);
       sheetsOff(S);
     }
+    gl.depthMask(true);
+    return true;
+  }
+
+  /** A low-poly model: its facets, then its lights and flames glowing on them. */
+  function drawModel(m, rot, cam) {
+    const M = meshProg.loc;
+    gl.useProgram(meshProg.p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.facets);
+    for (const a of [M.aP, M.aN, M.aC]) gl.enableVertexAttribArray(a);
+    gl.vertexAttribPointer(M.aP, 3, gl.FLOAT, false, 36, 0);
+    gl.vertexAttribPointer(M.aN, 3, gl.FLOAT, false, 36, 12);
+    gl.vertexAttribPointer(M.aC, 3, gl.FLOAT, false, 36, 24);
+    gl.uniformMatrix3fv(M.uRot, false, rot);
+    gl.uniform4fv(M.uCam, cam);
+    gl.uniform3fv(M.uLight, LIGHT);
+    gl.drawArrays(gl.TRIANGLES, 0, m.facetCount);
+    for (const a of [M.aP, M.aN, M.aC]) gl.disableVertexAttribArray(a);
+
+    const S = sheetProg.loc;
+    gl.useProgram(sheetProg.p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.sheets);
+    gl.enableVertexAttribArray(S.aP);
+    gl.enableVertexAttribArray(S.aUv);
+    gl.vertexAttribPointer(S.aP, 3, gl.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(S.aUv, 2, gl.FLOAT, false, 20, 12);
+    gl.uniformMatrix3fv(S.uRot, false, rot);
+    gl.uniform4fv(S.uCam, cam);
+    gl.uniform1i(S.uTex, 0);
+    gl.uniform1f(S.uSolid, 0);
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    if (m.lampAt.length) {
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindTexture(gl.TEXTURE_2D, lamps.tex);
+      for (const first of m.lampAt) gl.drawArrays(gl.TRIANGLES, first, 12);
+    }
+    if (m.prof.engines.length) {
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.bindTexture(gl.TEXTURE_2D, flames.tex);
+      gl.drawArrays(gl.TRIANGLES, 0, m.sheetCount);
+    }
+    gl.disableVertexAttribArray(S.aP);
+    gl.disableVertexAttribArray(S.aUv);
     gl.depthMask(true);
     return true;
   }

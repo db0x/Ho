@@ -4,7 +4,8 @@ import { raiderWing, raiderHead, raiderHump, raiderPod, star, starArms } from '.
 import { stationBody, stationAnim, STATION_LIGHTS, ringStation, ringAnim, ringSpot, RING_TILT, RING_YARD } from './shipshd/station.js';
 import { tone } from './shipshd/kit.js';
 import { SHIELD_MIN } from './fx.js';
-import { GENS, FLAME, FLAME_LEN, PLAIN, fighterLook, bestFighter, halfWidth, leadX, podX, engineLayout, emitters } from './fighterlook.js';
+import { GENS, MODELS, FLAME, FLAME_LEN, PLAIN, fighterLook, bestFighter, halfWidth, leadX, podX, engineLayout, emitters } from './fighterlook.js';
+import { drawMeshTop } from './lowpoly.js';
 import { ALIEN_COLOR } from '../../shared/rules.js';
 
 function hullGradient(ctx, len) {
@@ -167,8 +168,15 @@ function drawFighter(ctx, L, color, phase, look = PLAIN) {
   // three engines bunched together. Mk II and III
   // change the outline; nozzles and flame follow the drive. Missiles, tanks
   // and shield emitters only once the ship is big enough to show them.
-  const G = GENS[look.gen];
   const u = L / 100;
+  // A generation drawn as a low-poly model: the model from above, its nozzles glowing
+  const M = MODELS[look.gen];
+  if (M) {
+    for (const [i, e] of M.nozzles.entries()) engineGlow(ctx, (e.x - 2) * u, e.y * u, e.r * 6 * u * FLAME_LEN[look.v] ** 0.5, phase + i * 0.9, FLAME[look.v]);
+    ctx.save(); ctx.scale(u, u); drawMeshTop(ctx, M.model, color); ctx.restore();
+    return;
+  }
+  const G = GENS[look.gen];
   const P = (pts, s = 1) => tracePath(ctx, pts.map(([x, y]) => [x * u, s * y * u]));
   const mirror = pts => [...pts, ...pts.slice(1, -1).reverse().map(([x, y]) => [x, -y])];
   const detail = L >= 34;

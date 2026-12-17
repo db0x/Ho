@@ -4,6 +4,10 @@
 // drawing (shipshd/fighter.js) and the map icon (ships.js), so both show the
 // same ship.
 
+import MK1 from './models/fighter1.js';
+import MK2 from './models/fighter2.js';
+import MK3 from './models/fighter3.js';
+
 /** Step of a research field: 1-9, 10-19, 20-29, 30-40. */
 export const tierOf = (level) => level < 10 ? 0 : level < 20 ? 1 : level < 30 ? 2 : 3;
 
@@ -36,6 +40,29 @@ export const MARK = ['I', 'II', 'III'];
 export const FLAME = ['#7fd8ff', '#8fb4ff', '#b98cff', '#eaf6ff'];
 /** How much longer the flame gets with the drive. */
 export const FLAME_LEN = [1, 1.25, 1.3, 1.45];
+
+/**
+ * Generations drawn as low-poly models (lowpoly.js) instead of from the
+ * outlines below: the model, the radius of its circle, its nozzles (z: how
+ * far above the plane of the ship) and its navigation lights.
+ */
+export const MODELS = [
+  { // Mk I: the model as it came - two nacelles on the wings, a fin on each
+    model: MK1, r: 56,
+    nozzles: [{ x: -45, y: -15.3, z: 1.2, r: 3.2 }, { x: -45, y: 15.3, z: 1.2, r: 3.2 }, { x: -48, y: 0, z: -0.6, r: 1.6 }],
+    tips: { x: -14, y: 38.8, z: -2.6 }, strobe: { x: -46, y: 0, z: 3 }
+  },
+  { // Mk II: a third nacelle raised on the spine, one fin on it (tools/models/fighter-mk2.py)
+    model: MK2, r: 56,
+    nozzles: [{ x: -45, y: -15.3, z: 1.2, r: 3.2 }, { x: -45, y: 15.3, z: 1.2, r: 3.2 }, { x: -45, y: 0, z: 9.7, r: 3.2 }, { x: -48, y: 0, z: -0.6, r: 1.6 }],
+    tips: { x: -14, y: 38.8, z: -2.6 }, strobe: { x: -44, y: 0, z: 23.4 }
+  },
+  { // Mk III: the Mk II with its wings bent down, a gun on each tip (tools/models/fighter-mk3.py)
+    model: MK3, r: 56,
+    nozzles: [{ x: -45, y: -15.3, z: 1.2, r: 3.2 }, { x: -45, y: 15.3, z: 1.2, r: 3.2 }, { x: -45, y: 0, z: 9.7, r: 3.2 }, { x: -48, y: 0, z: -0.6, r: 1.6 }],
+    tips: { x: -16, y: 37, z: -11.8 }, strobe: { x: -44, y: 0, z: 23.4 }
+  }
+];
 
 /**
  * The outlines on a grid of 100 units of ship length, pointing to +x.
