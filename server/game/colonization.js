@@ -124,11 +124,14 @@ export function colonize(game, entries) {
     const unowned = planet.owner === null;
     if (!unowned && !p.orders.unload[planet.id]) continue;
 
-    let landed = 0;
+    // A free world takes one colony ship - that founds the colony; any more
+    // in the orbit stay aboard, free to fly on or to unload on orders later.
+    let landed = 0, ships = 0;
     for (const fleet of game.fleets.filter(f => f.owner === owner && f.at === planet.id)) {
       const keep = [];
       for (const s of fleet.ships) {
-        if (s.colonists > 0 && planet.pop < cap && cap >= 1) {
+        if (s.colonists > 0 && planet.pop < cap && cap >= 1 && !(unowned && ships > 0)) {
+          ships++;
           planet.pop = Math.min(cap, planet.pop + s.colonists);
           landed += s.colonists;
         } else keep.push(s);
