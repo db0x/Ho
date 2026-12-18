@@ -12,6 +12,7 @@
 import { shipStage3D, SOLID_FILL } from './ships3d.js';
 import { shipProfile } from './shipshd.js';
 import { bestFighter } from './fighterlook.js';
+import { SHIP_SCALE } from './ships.js';
 
 /** Types that stay flat: the station is drawn at a slant around its world already. */
 const FLAT = new Set(['station', 'stationSite']);
@@ -20,8 +21,10 @@ const TILT_STEP = 0.06;        // radians
 const SIZE_STEP = 1.08;        // each size 8 % larger than the one before
 const FLICKER = 6;             // moments of the flames, a second round
 // A solid reads smaller than the flat icon of the same length: a little
-// larger overall, the slender colony ship more so.
+// larger overall, the slender colony ship more so; the scout as small as
+// its flat icon is, so it does not hide the world it circles.
 const GROW = 1.2, GROW_TYPE = { colony: 1.3 };
+const grow = (type) => type === 'scout' ? SHIP_SCALE.scout : GROW_TYPE[type] || 1;
 const EDGE = 0.42;             // within 24° of edge-on the tilt is drawn steeper
 const MIN_LEN = 14;            // below this many pixels the flat icon is clearer
 const BUDGET_MS = 6;           // time for new pictures per frame - at least one
@@ -101,7 +104,7 @@ export function drawFleetSolid(ctx, o, f, lead, pose) {
   const prof = shipProfile(lead, tech);
   const fill = (SOLID_FILL[lead] || 1) * ROOM;
   // Size on screen of the canvas: the hull's circle, r in hundredths of the length
-  const len = o.len * GROW * (GROW_TYPE[lead] || 1);
+  const len = o.len * GROW * grow(lead);
   const side = 2 * prof.r * len / 100 / fill;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const sizeIdx = Math.round(Math.log(side * dpr) / Math.log(SIZE_STEP));

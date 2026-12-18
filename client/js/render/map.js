@@ -458,7 +458,7 @@ export class MapView {
           const orr = r * 1.14 + 20 * sc;
           drawShip(ctx, {
             type: 'satellite', x: sx + Math.cos(a) * orr, y: sy + Math.sin(a) * orr,
-            angle: a + Math.PI / 2, len: 19 * sc,
+            angle: a, len: 19 * sc,
             color: colorOf(p.owner), phase: this.phase + i
           });
         }
