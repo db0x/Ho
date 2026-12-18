@@ -28,8 +28,8 @@ export const destroyer = {
   r: 58,
   engines: CARRIER_MODEL.nozzles.map(e => ({ ...e, color: '#8fd0ff' })),
   lights: [
-    { ...at(16.6, -18.1, 0), r: 0.7, color: RED, off: 0 },
-    { ...at(16.6, 18.1, 0), r: 0.7, color: GREEN, off: 0 },
+    { ...at(16.6, -19.4, 0), r: 0.7, color: RED, off: 0 },
+    { ...at(16.6, 19.4, 0), r: 0.7, color: GREEN, off: 0 },
     { ...at(-32.5, 0, 2.2), r: 0.6, color: WHITE, off: 1.4, strobe: true }
   ],
   solid: { mesh: CARRIER },

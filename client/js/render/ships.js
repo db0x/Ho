@@ -7,8 +7,11 @@ import { SHIELD_MIN } from './fx.js';
 import { GENS, MODELS, FLAME, FLAME_LEN, PLAIN, fighterLook, bestFighter, halfWidth, leadX, podX, engineLayout, emitters } from './fighterlook.js';
 import { drawMeshTop } from './lowpoly.js';
 import { SCOUT_MODEL } from './shipshd/scout.js';
+import { SATELLITE_MODEL } from './shipshd/satellite.js';
 import { COLONY_MODEL, DOMES, vault } from './shipshd/colony.js';
 import { CARRIER_MODEL } from './shipshd/destroyer.js';
+import { TRANSPORT_MODEL } from './shipshd/transport.js';
+import { TANKER_MODEL } from './shipshd/tanker.js';
 import { ALIEN_COLOR } from '../../shared/rules.js';
 
 function hullGradient(ctx, len) {
@@ -240,73 +243,13 @@ function drawFighter(ctx, L, color, phase, look = PLAIN) {
 }
 
 /* ------------------------------------------------------------ Satellite */
+// The low-poly model from above (shipshd/satellite.js): the guard platform,
+// its barrel along +x - on the map away from the world it guards.
 function drawSatellite(ctx, L, color, phase) {
-  const R = L * 0.3;
-  // Solar panels: frame, cell grid, gloss
-  for (const s of [-1, 1]) {
-    ctx.save();
-    ctx.translate(s * L * 0.34, 0);
-    const pg = ctx.createLinearGradient(0, -R * 1.05, 0, R * 1.05);
-    pg.addColorStop(0, '#5a86c8');
-    pg.addColorStop(0.5, '#32568e');
-    pg.addColorStop(1, '#1f3866');
-    ctx.fillStyle = pg;
-    ctx.beginPath(); ctx.rect(-L * 0.16, -R * 1.05, L * 0.32, R * 2.1); ctx.fill();
-    outline(ctx, 0.8);
-    ctx.strokeStyle = 'rgba(10,16,30,.6)';
-    ctx.lineWidth = fine(L) * 0.8;
-    for (let i = 1; i < 6; i++) {
-      const yy = -R * 1.05 + (R * 2.1 / 6) * i;
-      ctx.beginPath(); ctx.moveTo(-L * 0.16, yy); ctx.lineTo(L * 0.16, yy); ctx.stroke();
-    }
-    for (const xx of [-L * 0.053, L * 0.053]) {
-      ctx.beginPath(); ctx.moveTo(xx, -R * 1.05); ctx.lineTo(xx, R * 1.05); ctx.stroke();
-    }
-    edgeLight(ctx, L, [[-L * 0.15, -R * 1.02], [L * 0.15, -R * 1.02]], 0.45);
-    ctx.fillStyle = 'rgba(255,255,255,.12)';
-    ctx.beginPath();
-    ctx.moveTo(-L * 0.16, -R * 1.05); ctx.lineTo(L * 0.02, -R * 1.05);
-    ctx.lineTo(-L * 0.16, -R * 0.2); ctx.closePath(); ctx.fill();
-    ctx.restore();
-  }
-  // Mast with joints
-  ctx.strokeStyle = '#8a94a8'; ctx.lineWidth = Math.max(1.2, L * 0.07);
-  ctx.beginPath(); ctx.moveTo(-L * 0.34, 0); ctx.lineTo(L * 0.34, 0); ctx.stroke();
-  ctx.fillStyle = '#5b6578';
-  for (const s of [-1, 1]) {
-    ctx.beginPath(); ctx.arc(s * L * 0.18, 0, L * 0.05, 0, Math.PI * 2); ctx.fill(); outline(ctx, fine(L));
-  }
-  // Antenna with dish
-  ctx.strokeStyle = '#aab6cc'; ctx.lineWidth = fine(L);
-  ctx.beginPath(); ctx.moveTo(0, R * 0.6); ctx.lineTo(0, R * 1.25); ctx.stroke();
-  ctx.fillStyle = '#c9d3e4';
-  ctx.beginPath(); ctx.ellipse(0, R * 1.28, L * 0.09, L * 0.035, 0, 0, Math.PI * 2); ctx.fill(); outline(ctx, fine(L) * 0.8);
-  // Core
-  ctx.fillStyle = hullGradient(ctx, L);
-  const hexagon = (r) => {
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = i / 6 * Math.PI * 2 + Math.PI / 6;
-      const px = Math.cos(a) * r, py = Math.sin(a) * r;
-      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-  };
-  hexagon(R); ctx.fill(); outline(ctx, 1);
-  // Inner bevel
-  hexagon(R * 0.72);
-  ctx.strokeStyle = 'rgba(8,12,24,.45)'; ctx.lineWidth = fine(L); ctx.stroke();
-  edgeLight(ctx, L, [[-R * 0.86, -R * 0.5], [0, -R], [R * 0.86, -R * 0.5]], 0.5);
-  // Turret with barrel pointing forward
-  ctx.strokeStyle = '#2f3648'; ctx.lineWidth = Math.max(0.9, L * 0.05);
-  ctx.beginPath(); ctx.moveTo(R * 0.3, 0); ctx.lineTo(R * 0.95, 0); ctx.stroke();
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(0, 0, R * 0.42, 0, Math.PI * 2); ctx.fill(); outline(ctx, fine(L));
-  ctx.fillStyle = '#ffb45c';
-  ctx.beginPath(); ctx.arc(0, 0, R * 0.17, 0, Math.PI * 2); ctx.fill();
-  glint(ctx, -R * 0.12, -R * 0.18, R * 0.1, R * 0.06);
-  // Blinking light
-  blinkLight(ctx, 0, -R * 1.05, L * 0.05, phase);
+  // A platform is shorter than a ship: drawn larger, so it holds its own beside them
+  const u = L * SATELLITE_MODEL.map / 100;
+  ctx.save(); ctx.scale(u, u); drawMeshTop(ctx, SATELLITE_MODEL.model, color); ctx.restore();
+  blinkLight(ctx, SATELLITE_MODEL.dish.x * u, 0, L * 0.05, phase);
 }
 
 /* ---------------------------------------------------------- Colony ship */
@@ -322,64 +265,12 @@ function drawColony(ctx, L, color, phase) {
 }
 
 /* ---------------------------------------------------------- Transporter */
-// The hauler: cargo containers in two rows along a lattice spine and two
-// grappling arms at the bow - it carries satellites and catches meteors.
-// Same shapes as in shipshd/transport.js.
+// The hauler: the low-poly model from above (shipshd/transport.js), its
+// nozzles glowing
 function drawTransport(ctx, L, color, phase) {
   const u = L / 100;
-  const P = pts => pts.map(([x, y]) => [x * u, y * u]);
-  const mirror = pts => [...pts, ...pts.slice().reverse().map(([x, y]) => [x, -y])];
-  // Three flames behind the engine block
-  for (const y of [-9.6, 0, 9.6]) {
-    engineGlow(ctx, -L * 0.53, y * u, L * 0.13, phase + y, '#ffd08a');
-    nozzle(ctx, L, -50 * u, y * u, 3.9 * u);
-  }
-  // Jaws at the bow: two heavy plates opening forward, the lips in warning yellow
-  for (const s of [-1, 1]) {
-    ctx.fillStyle = metalGradient(ctx, -23 * s * u, -9.4 * s * u);
-    tracePath(ctx, P([[33, -10.5], [33, -16], [44, -21.4], [54.6, -23], [59.4, -20.6], [58.8, -16.4], [55.6, -15.2],
-      [53.4, -16.8], [46, -14.4], [38, -9.4]].map(([x, y]) => [x, y * s])));
-    ctx.closePath(); ctx.fill(); outline(ctx, fine(L) * 0.9);
-    ctx.fillStyle = '#e8c547';
-    tracePath(ctx, P([[54.2, -22.8 * s], [59.4, -20.6 * s], [58.8, -16.4 * s], [55, -15.6 * s]]));
-    ctx.closePath(); ctx.fill();
-  }
-  // Throat with the glowing emitter
-  ctx.fillStyle = metalGradient(ctx, -10.6 * u, 10.6 * u);
-  tracePath(ctx, P(mirror([[39.5, 0], [39.5, -7.2], [37.4, -10.6], [33, -10.6]])));
-  ctx.closePath(); ctx.fill(); outline(ctx, fine(L) * 0.8);
-  ctx.fillStyle = '#ffc98a';
-  ctx.beginPath(); ctx.ellipse(39 * u, 0, 1.2 * u, 3.6 * u, 0, 0, Math.PI * 2); ctx.fill();
-  // Engine block
-  ctx.fillStyle = metalGradient(ctx, -15.4 * u, 15.4 * u);
-  ctx.beginPath(); ctx.roundRect(-50 * u, -15.4 * u, 20 * u, 30.8 * u, 4.5 * u); ctx.fill(); outline(ctx, 1);
-  // The hold, a band in the empire colour across its stern end
-  ctx.fillStyle = hullGradient(ctx, L * 0.45);
-  tracePath(ctx, P(mirror([[34, 0], [34, -13], [31, -16.5], [-30, -16.5], [-33, -13.5]])));
-  ctx.closePath(); ctx.fill(); outline(ctx, 1);
-  ctx.fillStyle = color; ctx.fillRect(-30 * u, -16.5 * u, 3.4 * u, 33 * u);
-  // Hatch covers - at map size one ochre strip a side
-  const small = L < 40;
-  ctx.fillStyle = '#b9853f';
-  for (const s of [-1, 1]) {
-    const y0 = (s < 0 ? -13.6 : 2.6) * u, h = 11 * u;
-    if (small) { ctx.fillRect(-26.5 * u, y0, 53 * u, h); continue; }
-    for (const x of [-19, 0, 19]) {
-      ctx.fillRect((x - 7.5) * u, y0, 15 * u, h);
-      ctx.strokeStyle = 'rgba(8,10,18,.7)'; ctx.lineWidth = fine(L) * 0.6; ctx.strokeRect((x - 7.5) * u, y0, 15 * u, h);
-    }
-  }
-  // Gantry crane across the hatches
-  ctx.fillStyle = '#d0a640'; ctx.fillRect(8.2 * u, -16 * u, 2.6 * u, 32 * u);
-  if (!small) { ctx.strokeStyle = 'rgba(8,10,18,.7)'; ctx.lineWidth = fine(L) * 0.6; ctx.strokeRect(8.2 * u, -16 * u, 2.6 * u, 32 * u); }
-  // Bridge raised on the engine block, its windscreen looking forward
-  ctx.fillStyle = hullGradient(ctx, L * 0.2);
-  tracePath(ctx, P(mirror([[-28.6, 0], [-29, -4.8], [-30.8, -8], [-44.6, -8], [-46.4, -6]])));
-  ctx.closePath(); ctx.fill(); outline(ctx, 0.9);
-  ctx.fillStyle = color; ctx.fillRect(-46 * u, -7 * u, 2.4 * u, 14 * u);
-  ctx.fillStyle = 'rgba(140,225,255,.9)';
-  tracePath(ctx, P(mirror([[-29.4, 0], [-29.7, -4.3], [-31.2, -6.9], [-33.8, -6.9]])));
-  ctx.closePath(); ctx.fill(); outline(ctx, fine(L) * 0.7);
+  for (const [i, e] of TRANSPORT_MODEL.nozzles.entries()) engineGlow(ctx, (e.x - 2) * u, e.y * u, e.r * 5 * u, phase + i, '#7fd8ff');
+  ctx.save(); ctx.scale(u, u); drawMeshTop(ctx, TRANSPORT_MODEL.model, color); ctx.restore();
 }
 
 /* ------------------------------------------------------------ Destroyer */
@@ -401,54 +292,12 @@ function metalGradient(ctx, y0, y1) {
 }
 
 /* --------------------------------------------------------------- Tanker */
+// The biggest ship: the low-poly model from above (shipshd/tanker.js), its
+// nacelle glowing behind it.
 function drawTanker(ctx, L, color, phase) {
-  const W = L * 0.42;
-  engineGlow(ctx, -L * 0.56, 0, L * 0.26, phase, '#ffd08a');
-  // Pipes between the tanks and the spine
-  ctx.strokeStyle = '#6c768a'; ctx.lineWidth = Math.max(0.7, L * 0.03);
-  for (const s of [-1, 1]) {
-    for (const xx of [-L * 0.2, L * 0.16]) {
-      ctx.beginPath(); ctx.moveTo(xx, s * W * 0.16); ctx.lineTo(xx, s * W * 0.45); ctx.stroke();
-    }
-  }
-  // Tanks
-  for (const s of [-1, 1]) {
-    const y = s * W * 0.6;
-    const tg = ctx.createLinearGradient(0, y - L * 0.14, 0, y + L * 0.14);
-    tg.addColorStop(0, '#dfe6f2');
-    tg.addColorStop(0.5, '#98a3b8');
-    tg.addColorStop(1, '#4a5366');
-    ctx.fillStyle = tg;
-    ctx.beginPath();
-    ctx.roundRect(-L * 0.38, y - L * 0.14, L * 0.74, L * 0.28, L * 0.14);
-    ctx.fill(); outline(ctx, 0.9);
-    for (let i = 1; i < 4; i++) {
-      const xx = -L * 0.38 + (L * 0.74 / 4) * i;
-      seam(ctx, L, [[xx, y - L * 0.13], [xx, y + L * 0.13]]);
-    }
-    // Gloss stripe and valve caps
-    edgeLight(ctx, L, [[-L * 0.3, y - L * 0.08], [L * 0.28, y - L * 0.08]], 0.6);
-    ctx.fillStyle = '#c9a64a';
-    for (const xx of [-L * 0.39, L * 0.37]) {
-      ctx.beginPath(); ctx.arc(xx, y, L * 0.035, 0, Math.PI * 2); ctx.fill(); outline(ctx, fine(L) * 0.7);
-    }
-    ctx.fillStyle = color;
-    ctx.fillRect(-L * 0.34, y - L * 0.04, L * 0.12, L * 0.08);
-  }
-  nozzle(ctx, L, -L * 0.48, 0, W * 0.15);
-  // Spine
-  ctx.fillStyle = hullGradient(ctx, L);
-  tracePath(ctx, [[L * 0.46, 0], [L * 0.455, -L * 0.045], [L * 0.43, -L * 0.075], [L * 0.34, -W * 0.2],
-    [-L * 0.5, -W * 0.17], [-L * 0.5, W * 0.17], [L * 0.34, W * 0.2], [L * 0.43, L * 0.075], [L * 0.455, L * 0.045]]);
-  ctx.closePath(); ctx.fill(); outline(ctx, 1);
-  edgeLight(ctx, L, [[L * 0.45, -L * 0.045], [L * 0.34, -W * 0.16], [-L * 0.46, -W * 0.13]]);
-  for (const xx of [L * 0.1, -L * 0.1, -L * 0.3]) seam(ctx, L, [[xx, -W * 0.16], [xx, W * 0.16]]);
-  // Bridge: a flat window band across the blunt bow
-  ctx.fillStyle = 'rgba(140,220,255,.85)';
-  tracePath(ctx, [[L * 0.45, 0], [L * 0.447, -L * 0.03], [L * 0.43, -L * 0.046], [L * 0.38, -L * 0.046],
-    [L * 0.38, L * 0.046], [L * 0.43, L * 0.046], [L * 0.447, L * 0.03]]);
-  ctx.closePath(); ctx.fill();
-  outline(ctx, fine(L) * 0.8);
+  const u = L / 100;
+  for (const [i, e] of TANKER_MODEL.nozzles.entries()) engineGlow(ctx, (e.x - 2) * u, e.y * u, e.r * 5 * u, phase + i, '#7fd8ff');
+  ctx.save(); ctx.scale(u, u); drawMeshTop(ctx, TANKER_MODEL.model, color); ctx.restore();
 }
 
 /* ---------------------------------------------------------------- Aliens */

@@ -2,9 +2,11 @@
 # the fighter: on its back the three biospheres, the hallmark of the
 # settler ship - parks of meadows, woods and a lake in their collars, under
 # vaults of real glass that the game draws over them (shipshd/colony.js).
-# Under them the mass: a deep hull with rows of windows, a keel and tanks
+# Under them the mass: a deep hull with a keel and tanks
 # along its lower flanks; before them the armoured bow with its eye, behind
 # them the stern block with the bridge and three engines after the scout's.
+# The bow is a faceted ram: a wedge that drops to a low point, a slit visor
+# in a V across its slope, and two blades along its chines like mandibles.
 #
 #   blender -b --python tools/models/colony.py -- <fighter.glb> <scout.blend> <colony.glb>
 #   node tools/models/glb2js.mjs <colony.glb> client/js/render/models/colony.js --up 9
@@ -29,7 +31,17 @@ fighter, blend, out = sys.argv[sys.argv.index('--') + 1:][:3]
 # Sections from stern to bow: x, half width, middle height, height of the
 # top above it, depth of the bottom below it. The back lies at z 1.
 HULL = [(-33, 7, -3, 4, 6), (-29, 10, -4, 5, 10), (25, 10, -4, 5, 10), (31, 8.5, -3, 4, 7)]
-BOW = [(30, 9.2, -3, 4.5, 8), (36.5, 9.2, -3, 4.5, 7.5), (45, 6.6, -2.5, 3.5, 5), (49.2, 3, -2, 2, 2.6), (50, 1, -2, 0.8, 1)]
+# The ram: x, half width at the chine, height of the chine, of the deck, of
+# the spine above it, of the bottom and of the keel below it; the shoulders of
+# the deck and of the bottom lie at the fractions SHOULDER of the width.
+BOW = [(30, 9.8, -3.0, 1.6, 2.4, -11.0, -12.4), (35, 9.8, -3.0, 1.6, 2.4, -11.0, -12.4),
+       (39, 9.0, -3.4, 0.4, 1.4, -10.0, -11.6), (45, 3.8, -4.2, -2.0, -1.2, -7.4, -8.4),
+       (50, 0.3, -5.0, -4.7, -4.6, -5.4, -5.6)]
+SHOULDER = (0.72, 0.7)
+# The blades: their root along the chine from x to x, their tip (x, y), thickness
+BLADE = {'root': (31, 42), 'tip': (50, 7.4), 'out': 3.4, 'z': -3.3, 'drop': 1.6, 'thick': 1.2}
+# The visor: a V of two slits across the slope of the deck, x at the spine and at the ends
+VISOR = {'spine': 44.0, 'end': 40.2, 'width': 0.8, 'y': (0.5, 5.6), 'lift': 0.12}
 STERN = [(-48, 9, -3, 4, 7), (-45, 12.4, -3, 4.5, 9), (-35, 12.4, -3, 4.5, 9), (-31, 7, -3, 4, 6)]
 HOUSE = [(-45, 4.4, 2.6, 2.2, 2.2), (-44, 5.2, 2.8, 2.3, 2.3), (-35.6, 5.2, 2.8, 2.3, 2.3), (-34.4, 4.0, 2.6, 1.6, 2.0)]
 KEEL = [(-24, 2, -15.5, 2, 2), (-20, 4, -15.5, 2.5, 3.5), (18, 4, -15.5, 2.5, 3.5), (22, 2, -15.5, 2, 2)]
@@ -43,9 +55,7 @@ PARK = {'step': 1.35}
 # The engines, after the scout's: x of the nozzle, y, z, radius, length
 ENGINES = [(-50, 0, -3, 5.2, 10), (-49, 8.6, -3, 3.6, 8), (-49, -8.6, -3, 3.6, 8)]
 SCOUT_ENGINE = {'x': 0.59, 'z': 1.415, 'r': 0.55, 'front': 0.55, 'rear': 3.32}
-# Rows of small windows along the flanks: pitch, frame, rows (z from, to), x
-DECKS = {'pitch': 1.6, 'frame': 0.6, 'rows': [(-2.4, -1.5), (-4.9, -4.0)], 'x': (-28.0, 44.0)}
-FACETS = {'hull': 1300, 'bow': 500, 'stern': 600, 'house': 200, 'keel': 200, 'tank': 160}
+FACETS = {'hull': 1300, 'stern': 600, 'house': 200, 'keel': 200, 'tank': 160}
 # The parks, as the drawings paint them
 PARKS = {'lawn': '#9df08f', 'green': '#4fc463', 'deep': '#2a8f48', 'meadow': '#c6efa0', 'sand': '#e9e2b8',
          'lake': '#6fd0ff', 'lake.deep': '#2f86d6', 'river': '#4fb4f0', 'wood': '#1f7a3c', 'tree': '#3fae57',
@@ -125,7 +135,91 @@ def add(pts, faces, part, detail=None, at=Matrix.Identity(4)):
 
 # ------------------------------------------------------------------ Hull
 add(*loft(FACETS['hull'], HULL), 'hull')
-add(*loft(FACETS['bow'], BOW, p=0.6), 'bow')
+
+
+def ram(keys, step=1.0):
+    """The bow as flat facets: a ring of eight corners per section, the last
+    section drawn together into the point of the ram."""
+    secs = []
+    for a, b in zip(keys, keys[1:]):
+        n = max(1, round((b[0] - a[0]) / step))
+        secs += [tuple(a[k] + (b[k] - a[k]) * i / n for k in range(7)) for i in range(n)]
+    secs.append(keys[-1])
+    pts, faces, rings = [], [], []
+    su, sd = SHOULDER
+    for x, w, zc, deck, spine, bottom, keel in secs[:-1]:
+        ring = [(0, spine), (su * w, deck), (w, zc), (sd * w, bottom), (0, keel), (-sd * w, bottom), (-w, zc), (-su * w, deck)]
+        rings.append(list(range(len(pts), len(pts) + 8)))
+        pts += [Vector((x, y, z)) for y, z in ring]
+    x, w, zc, deck, spine, bottom, keel = secs[-1]
+    tip = len(pts)
+    pts.append(Vector((x, 0, zc)))
+    for a, b in zip(rings, rings[1:]):
+        for i in range(8):
+            j = (i + 1) % 8
+            faces.append((a[i], a[j], b[j], b[i]))
+    for i in range(8):
+        faces.append((rings[-1][i], rings[-1][(i + 1) % 8], tip))
+    faces.append(tuple(reversed(rings[0])))
+    return pts, faces
+
+
+def blade(side):
+    """A blade from the chine forward: a flat wedge, thicker at its root."""
+    B = BLADE
+    (x0, x1), (tx, ty) = B['root'], B['tip']
+    w0 = BOW[0][1] - 0.6
+    w1 = 5.8
+    outline = [(x0, w0), (x0 + 4, w0 + B['out']), (tx, ty), (x1, w1)]
+    h = B['thick'] / 2
+    # thinner and lower towards the tip: the blades reach forward and down
+    drop = [0, 0, B['drop'], B['drop'] * 0.6]
+    thin = [1, 1, 0.3, 0.6]
+    pts = [Vector((x, side * y, B['z'] - drop[k] + dz * thin[k])) for dz in (h, -h) for k, (x, y) in enumerate(outline)]
+    n = len(outline)
+    faces = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+    faces += [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    return pts, faces
+
+
+def deck(x, y):
+    """Height of the ram's deck at x, y (between the spine and the shoulder)."""
+    for a, b in zip(BOW, BOW[1:]):
+        if a[0] <= x <= b[0]:
+            t = (x - a[0]) / (b[0] - a[0])
+            w, spine, dk = (a[k] + (b[k] - a[k]) * t for k in (1, 4, 3))
+            return spine + (dk - spine) * min(1, abs(y) / (SHOULDER[0] * w))
+    return BOW[-1][4]
+
+
+def visor(side, n=8):
+    """One arm of the V: a thin slab laid onto the deck, from the spine out and back."""
+    V = VISOR
+    (y0, y1), h = V['y'], V['width'] / 2
+    top, bottom = [], []
+    for i in range(n + 1):
+        t = i / n
+        y = y0 + (y1 - y0) * t
+        x = V['spine'] + (V['end'] - V['spine']) * t
+        for dx in (-h, h):
+            z = deck(x + dx, y)
+            top.append(Vector((x + dx, side * y, z + V['lift'])))
+            bottom.append(Vector((x + dx, side * y, z - 0.3)))
+    pts = top + bottom
+    m = len(top)
+    faces = []
+    for i in range(n):
+        a, b, c, d = 2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2
+        faces += [(a, b, c, d), (m + d, m + c, m + b, m + a), (a, d, m + d, m + a), (b, m + b, m + c, c)]
+    faces += [(0, m, m + 1, 1), (m - 2, m - 1, 2 * m - 1, 2 * m - 2)]
+    return pts, faces
+
+
+add(*ram(BOW), 'bow')
+add(*visor(1), 'visor')
+add(*visor(-1), 'visor')
+add(*blade(1), 'blade')
+add(*blade(-1), 'blade')
 add(*loft(FACETS['stern'], STERN, p=0.35), 'stern')
 add(*loft(FACETS['house'], HOUSE, p=0.2), 'house')
 add(*loft(FACETS['keel'], KEEL, around=24), 'keel')
@@ -210,61 +304,6 @@ for new, old in tri['face_map'].items():
 bm.normal_update()
 
 
-# --------------------------------------------------------------- Windows
-def cut(faces, planes):
-    """Cuts the faces along the planes (point, normal); returns the faces after."""
-    faces = set(faces)
-    for co, no in planes:
-        g = [f for f in faces if f.is_valid]
-        if not g:
-            break
-        res = bmesh.ops.bisect_plane(bm, geom=g + list({v for f in g for v in f.verts}) + list({e for f in g for e in f.edges}),
-                                     dist=1e-4, plane_co=co, plane_no=no)
-        new = {x for x in res['geom'] if isinstance(x, bmesh.types.BMFace)}
-        faces = {f for f in faces if f.is_valid} | new
-    return faces
-
-
-def lattice(lo, hi, pitch, frame):
-    """The two edges of every frame between lo and hi."""
-    out, x = [], lo
-    while x <= hi:
-        out += [x - frame / 2, x + frame / 2]
-        x += pitch
-    return out
-
-
-def off_frame(v, pitch, frame):
-    d = (v / pitch) % 1 * pitch
-    return frame / 2 < d < pitch - frame / 2
-
-
-D = DECKS
-flank = [f for f in bm.faces if kind.get(f, ('hull',))[0] in ('hull', 'bow') and abs(f.normal.y) > 0.55
-         and D['x'][0] - 2 < f.calc_center_median().x < D['x'][1] + 2
-         and D['rows'][-1][0] - 2 < f.calc_center_median().z < D['rows'][0][1] + 2]
-part_of = {f: kind[f][0] for f in flank}
-flank = cut(flank, [(Vector((0, 0, z)), Vector((0, 0, 1))) for row in D['rows'] for z in row])
-rows = [f for f in flank if f.is_valid and any(a < f.calc_center_median().z < b for a, b in D['rows'])]
-for f in cut(rows, [(Vector((x, 0, 0)), Vector((1, 0, 0))) for x in lattice(D['x'][0], D['x'][1], D['pitch'], D['frame'])]):
-    kind[f] = ('hull' if f.calc_center_median().x < BOW[0][0] + 1 else 'bow', 'flank')
-for f in flank:
-    if f.is_valid and f not in kind:
-        kind[f] = ('hull', None)
-tri = bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
-for new, old in tri['face_map'].items():
-    kind[new] = kind.get(old, ('hull', None))
-bm.normal_update()
-
-
-def window(f, part, detail):
-    c, n = f.calc_center_median(), f.normal
-    if detail == 'flank' and abs(n.y) > 0.55:
-        return (any(a < c.z < b for a, b in D['rows']) and D['x'][0] < c.x < D['x'][1]
-                and off_frame(c.x - D['x'][0], D['pitch'], D['frame']))
-    return False
-
-
 # --------------------------------------------------------------- Colours
 def mottle(f, shades):
     c = f.calc_center_median()
@@ -312,8 +351,6 @@ def park(f, n):
 
 def colour(f, part, detail):
     c, n = f.calc_center_median(), f.normal
-    if window(f, part, detail):
-        return '#0b0d0d' if n.z > 0.3 else mottle(f, ['#0b0d0d', '#202327'])
     if part == 'park':
         return park(f, detail)
     if part == 'collar':
@@ -324,11 +361,19 @@ def colour(f, part, detail):
             return ACCENT                                   # four marks in the empire colour
         return mottle(f, METAL) if k != 0 or n.z < -0.3 else mottle(f, WHITE)
     if part == 'bow':
-        if c.x > 45 and abs(c.y) < 3 and n.x > 0.35 and c.z > -3.2:
-            return PARKS['lens']                            # the eye
         if 32.4 < c.x < 34.8 and n.z > 0.35:
             return ACCENT                                   # the band across the bow
+        if c.x > 47.5:
+            return mottle(f, DARK)                          # the point of the ram, dark metal
+        if c.z < -9.5 and c.x < 41:
+            return mottle(f, METAL + DARK[1:])              # the keel
         return mottle(f, WHITE) if n.z > -0.35 else mottle(f, METAL)
+    if part == 'visor':
+        return PARKS['lens'] if n.z > 0.3 else '#0b0d0d'
+    if part == 'blade':
+        if abs(n.z) < 0.5 and n.x > 0.3 or c.x > BLADE['tip'][0] - 5 and abs(n.z) < 0.5:
+            return ACCENT                                   # the edge in the empire colour
+        return mottle(f, DARK) if n.z > 0.5 else mottle(f, METAL)
     if part == 'house':
         if n.x > 0.4 and c.z > 2.6:
             return '#0b0d0d'                                # the bridge's panes

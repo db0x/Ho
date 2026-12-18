@@ -47,7 +47,7 @@ export const colony = {
   lights: [
     { x: DOMES[1][0], y: -DOMES[1][1] - 2.4, z: 3.6, r: 0.9, color: RED, off: 0 },
     { x: DOMES[1][0], y: DOMES[1][1] + 2.4, z: 3.6, r: 0.9, color: GREEN, off: 0 },
-    { x: 49, y: 0, z: 0.2, r: 0.9, color: WHITE, off: 1.4, strobe: true },
+    { x: 50, y: 0, z: -5, r: 0.9, color: WHITE, off: 1.4, strobe: true },
     { x: -40, y: 0, z: 5.2, r: 0.8, color: WHITE, off: 0.4, strobe: true }
   ],
   solid: { mesh: COLONY, domes: DOMES.map(([x, R]) => ({ x, y: 0, r: R, h: R * 0.72, z: PARK_Z })) },

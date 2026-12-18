@@ -3,21 +3,25 @@
 // the grid of 100 units of ship length (bow to +x, y to starboard as in the
 // drawings, z up), the triangles, and one palette colour per triangle.
 //
-//   node tools/models/glb2js.mjs <model.glb> <out.js> [--up 9]
+//   node tools/models/glb2js.mjs <model.glb> <out.js> [--up 9] [--grid -19,37.6]
 //
 // The model's length runs along its x axis with the bow at -x, its height
 // along y (Blender's glTF export). --up moves it down by that many units, so
-// the plane of the ship lies near z = 0.
+// the plane of the ship lies near z = 0. --grid says where the model reaches
+// along x on the grid, for what is not 100 units long (the satellite); else
+// it is stretched to 100 units, from -50 to 50.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { basename } from 'node:path';
 
 const [src, out, ...rest] = process.argv.slice(2);
 if (!src || !out) {
-  console.error('usage: node tools/models/glb2js.mjs <model.glb> <out.js> [--up 9]');
+  console.error('usage: node tools/models/glb2js.mjs <model.glb> <out.js> [--up 9] [--grid lo,hi]');
   process.exit(1);
 }
-const up = rest[0] === '--up' ? +rest[1] : 0;
+const flag = (name, dflt) => { const i = rest.indexOf(name); return i < 0 ? dflt : rest[i + 1]; };
+const up = +flag('--up', 0);
+const [lo, hi] = flag('--grid', '-50,50').split(',').map(Number);
 
 // --- glb
 const glb = readFileSync(src);
@@ -68,11 +72,11 @@ const tex = png(bin.subarray(iv.byteOffset || 0, (iv.byteOffset || 0) + iv.byteL
 // --- points on the grid, shared where they coincide
 let minX = Infinity, maxX = -Infinity;
 for (let i = 0; i < P.length; i += 3) { minX = Math.min(minX, P[i]); maxX = Math.max(maxX, P[i]); }
-const k = 100 / (maxX - minX), mid = (minX + maxX) / 2;
+const k = (hi - lo) / (maxX - minX);
 const Q = 64;                    // stored in 1/64 units
 const points = [], seen = new Map(), remap = [];
 for (let i = 0; i < P.length / 3; i++) {
-  const q = [-(P[i * 3] - mid) * k, P[i * 3 + 2] * k, P[i * 3 + 1] * k - up].map(v => Math.round(v * Q));
+  const q = [hi - (P[i * 3] - minX) * k, P[i * 3 + 2] * k, P[i * 3 + 1] * k - up].map(v => Math.round(v * Q));
   const key = q.join();
   if (!seen.has(key)) { seen.set(key, points.length / 3); points.push(...q); }
   remap.push(seen.get(key));

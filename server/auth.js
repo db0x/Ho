@@ -55,7 +55,7 @@ const PUBLIC_EXACT = new Set([
   '/login.html', '/js/login.js', '/js/e2e.js', '/js/i18n.js', '/js/ui/scene.js', '/js/ui/select.js', '/shared/i18n.js', '/favicon.ico',
   '/manifest.webmanifest'
 ]);
-const PUBLIC_PREFIX = ['/css/', '/img/', '/i18n/'];
+const PUBLIC_PREFIX = ['/css/', '/img/', '/i18n/', '/fonts/'];
 
 /** Free without sign-in? test/imports.js checks it against what login.html loads. */
 export function isPublic(urlPath) {

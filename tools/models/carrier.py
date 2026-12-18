@@ -48,7 +48,7 @@ NACELLE = {'y': 6.6, 'keys': [(-35, 4.0, 0, 4.0, 4.0), (-27, 4.4, 0, 4.4, 4.4), 
 MACHINERY = [(-35, 3, 0, 2, 2), (-23, 3, 0, 2, 2)]
 # The landing decks round their centre line y POD, from x 17 back to -27;
 # both their ends open as bays
-POD = {'y': 16.4, 'z': -2.6, 'h': 2.3, 'x': (17.0, -27.0)}
+POD = {'y': 17.0, 'z': -2.6, 'h': 3.2, 'x': (17.0, -27.0), 'half': 2.6, 'bulge': 1.6, 'out': 0.8}
 STRUTS = [(7.6, 10.8), (-3.4, -0.2), (-14.4, -11.2)]
 STRUT = {'t': 0.9, 'path': [(0, 7.6), (9, 7.6), (14.5, 0.4), (19.8, -1.2)], 'windows': (10.6, 13.7)}
 TUBES = [11.4, 12.9]
@@ -64,8 +64,9 @@ BAND, MARKS = (42.2, 43.4), {'x': (46.4, 47.7), 'y': (4.0, 6.6)}
 # The engines, after the scout's: x of the nozzle, y, z, radius, length
 ENGINES = [(-38, 6.6, 0, 3.2, 6), (-38, -6.6, 0, 3.2, 6), (-35.5, 1.5, 0, 1.2, 3), (-35.5, -1.5, 0, 1.2, 3)]
 SCOUT_ENGINE = {'x': 0.59, 'z': 1.415, 'r': 0.55, 'front': 0.55, 'rear': 3.32}
-# Rows of small windows along the flanks of head and midsection
-DECKS = {'pitch': 1.6, 'frame': 0.6, 'rows': [(2.6, 3.4), (-0.4, 0.4)], 'x': (-26.0, 48.0)}
+# A stripe in the empire colour along the flanks of midsection and head,
+# from the stern to the bow: its band of heights, from x to x
+DECKS = {'rows': [(0.1, 1.3)], 'x': (-27.5, 53.0)}
 FACETS = {'head': 900, 'mid': 1100, 'spine': 80, 'nacelle': 220, 'machinery': 60, 'pod': 500, 'tube': 24,
           'turret': 40, 'barrel': 12}
 
@@ -177,7 +178,7 @@ for s in (1, -1):
         t = i / 11
         x = POD['x'][1] + (POD['x'][0] - POD['x'][1]) * t
         bulge = math.sin(math.pi * t)
-        keys.append((x, 1.9 + 1.3 * bulge, POD['z'], POD['h'], POD['h'], s * (POD['y'] + 0.3 * bulge)))
+        keys.append((x, POD['half'] + POD['bulge'] * bulge, POD['z'], POD['h'], POD['h'], s * (POD['y'] + POD['out'] * bulge)))
     add(*loft(FACETS['pod'], keys, p=0.3), 'pod', s)
     for y in TUBES:
         for (a0, a1), (b0, b1) in zip(STRUTS[1:], STRUTS[:-1]):
@@ -229,7 +230,7 @@ for new, old in tri['face_map'].items():
 bm.normal_update()
 
 
-# ---------------------------------------------------- Markings and windows
+# ----------------------------------------------------------- Markings
 def cut(faces, planes):
     """Cuts the faces along the planes (point, normal); returns the faces after."""
     faces = set(faces)
@@ -242,20 +243,6 @@ def cut(faces, planes):
         new = {x for x in res['geom'] if isinstance(x, bmesh.types.BMFace)}
         faces = {f for f in faces if f.is_valid} | new
     return faces
-
-
-def lattice(lo, hi, pitch, frame):
-    """The two edges of every frame between lo and hi."""
-    out, x = [], lo
-    while x <= hi:
-        out += [x - frame / 2, x + frame / 2]
-        x += pitch
-    return out
-
-
-def off_frame(v, pitch, frame):
-    d = (v / pitch) % 1 * pitch
-    return frame / 2 < d < pitch - frame / 2
 
 
 def keep(faces, part, detail=None):
@@ -299,9 +286,8 @@ flank = cut(flank, [(Vector((0, 0, z)), Vector((0, 0, 1))) for row in D['rows'] 
 for f in flank:
     if f.is_valid and f not in kind:
         kind[f] = ('head' if f.calc_center_median().x > 18.5 else 'mid', None)
-rows = [f for f in flank if f.is_valid and any(a < f.calc_center_median().z < b for a, b in D['rows'])]
-for f in cut(rows, [(Vector((x, 0, 0)), Vector((1, 0, 0))) for x in lattice(D['x'][0], D['x'][1], D['pitch'], D['frame'])]):
-    if f.is_valid:
+for f in flank:
+    if f.is_valid and any(a < f.calc_center_median().z < b for a, b in D['rows']):
         kind[f] = ('head' if f.calc_center_median().x > 18.5 else 'mid', 'flank')
 tri = bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
 for new, old in tri['face_map'].items():
@@ -323,12 +309,10 @@ ACCENT, ACCENT_LIGHT = '#c46229', '#d6977e'
 BLACK = '#0b0d0d'
 
 
-def window(f, part, detail):
+def stripe(f, part, detail):
     c, n = f.calc_center_median(), f.normal
-    if detail == 'flank' and abs(n.y) > 0.55:
-        return (any(a < c.z < b for a, b in D['rows']) and D['x'][0] < c.x < D['x'][1]
-                and off_frame(c.x - D['x'][0], D['pitch'], D['frame']))
-    return False
+    return (detail == 'flank' and abs(n.y) > 0.55 and any(a < c.z < b for a, b in D['rows'])
+            and D['x'][0] < c.x < D['x'][1])
 
 
 def hull(f, n):
@@ -337,8 +321,8 @@ def hull(f, n):
 
 def colour(f, part, detail):
     c, n = f.calc_center_median(), f.normal
-    if window(f, part, detail):
-        return BLACK if n.z > 0.3 else mottle(f, [BLACK, '#202327'])
+    if stripe(f, part, detail):
+        return ACCENT
     if part == 'head':
         if n.z > 0.5:
             if detail == 'deck':
